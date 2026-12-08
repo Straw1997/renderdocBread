@@ -446,19 +446,19 @@
 <context>
     <name>AIAssistant</name>
     <message>
-        <location filename="../Windows/AI/AIAssistant.cpp" line="+12045"/>
+        <location filename="../Windows/AI/AIAssistant.cpp" line="+12068"/>
         <source>Loading Skills...</source>
         <translation>正在加载技能……</translation>
     </message>
     <message>
-        <location line="-7672"/>
-        <location line="+7726"/>
+        <location line="-7670"/>
+        <location line="+7724"/>
         <source>Skills</source>
         <translation>技能</translation>
     </message>
     <message>
-        <location line="-7721"/>
-        <location line="+7750"/>
+        <location line="-7719"/>
+        <location line="+7748"/>
         <source>MCP servers</source>
         <translation>MCP 服务器</translation>
     </message>
@@ -517,12 +517,12 @@
         <translation>参数（每行一个）</translation>
     </message>
     <message>
-        <location line="-8844"/>
+        <location line="-8842"/>
         <source>Type @ to load a Skill or MCP server for this message (@skill:&lt;id&gt;, @mcp:&lt;id&gt;).</source>
         <translation>输入 @ 可为本条消息加载技能或 MCP 服务器（@skill:&lt;id&gt;、@mcp:&lt;id&gt;）。</translation>
     </message>
     <message>
-        <location line="-3367"/>
+        <location line="-3363"/>
         <source>SKIPPED</source>
         <translation>已跳过</translation>
     </message>
@@ -568,24 +568,24 @@
     </message>
     <message>
         <location line="+32"/>
-        <location line="+8070"/>
+        <location line="+8064"/>
         <source>Status</source>
         <translation>状态</translation>
     </message>
     <message>
-        <location line="-8069"/>
-        <location line="+8069"/>
+        <location line="-8063"/>
+        <location line="+8063"/>
         <source>Check</source>
         <translation>检查</translation>
     </message>
     <message>
-        <location line="-8068"/>
-        <location line="+8068"/>
+        <location line="-8062"/>
+        <location line="+8062"/>
         <source>Detail</source>
         <translation>详细信息</translation>
     </message>
     <message>
-        <location line="-8059"/>
+        <location line="-8053"/>
         <source>Selected detail (plain text; select or copy as needed):</source>
         <translation>所选详细信息（纯文本；可按需选择或复制）：</translation>
     </message>
@@ -631,12 +631,12 @@
     </message>
     <message>
         <location line="+1"/>
-        <location line="+8031"/>
+        <location line="+8025"/>
         <source>The diagnostic command did not complete successfully.</source>
         <translation>诊断命令未成功完成。</translation>
     </message>
     <message>
-        <location line="-8027"/>
+        <location line="-8021"/>
         <source>Connection check</source>
         <translation>连接检查</translation>
     </message>
@@ -647,35 +647,35 @@
     </message>
     <message>
         <location line="+4"/>
-        <location line="+8027"/>
+        <location line="+8021"/>
         <source>One or more checks failed. Review the details.</source>
         <translation>一项或多项检查失败。请查看详细信息。</translation>
     </message>
     <message>
-        <location line="-8024"/>
-        <location line="+8026"/>
+        <location line="-8018"/>
+        <location line="+8020"/>
         <source>Checks completed with warnings or skipped items.</source>
         <translation>检查已完成，但存在警告或跳过的项目。</translation>
     </message>
     <message>
-        <location line="-8023"/>
-        <location line="+8024"/>
+        <location line="-8017"/>
+        <location line="+8018"/>
         <source>All reported checks passed.</source>
         <translation>报告的所有检查均已通过。</translation>
     </message>
     <message>
-        <location line="-8022"/>
+        <location line="-8016"/>
         <source>Diagnostic information was returned.</source>
         <translation>已返回诊断信息。</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+7952"/>
+        <location line="+7946"/>
         <source>Copy All Details</source>
         <translation>复制全部详细信息</translation>
     </message>
     <message>
-        <location line="-6115"/>
+        <location line="-6113"/>
         <source>OpenAI API</source>
         <comment>provider.openai.title</comment>
         <translation>OpenAI API</translation>
@@ -1001,29 +1001,27 @@
     <message>
         <location filename="../Windows/AI/AIAssistant.cpp" line="+38"/>
         <location line="+1"/>
-        <location line="+1988"/>
-        <location line="+227"/>
-        <location line="+47"/>
-        <location line="+1788"/>
-        <location line="+6496"/>
+        <location line="+1981"/>
+        <location line="+235"/>
+        <location line="+8341"/>
         <location line="+725"/>
         <location line="+41"/>
         <source>New conversation</source>
         <translation>新建对话</translation>
     </message>
     <message>
-        <location line="-11306"/>
+        <location line="-11317"/>
         <source>Starting...</source>
         <translation>正在启动…</translation>
     </message>
     <message>
         <location line="+123"/>
-        <location line="+2826"/>
+        <location line="+2827"/>
         <source>Continue</source>
         <translation>继续</translation>
     </message>
     <message>
-        <location line="-2766"/>
+        <location line="-2767"/>
         <source>Ask Bread AI... (Enter sends; Shift+Enter inserts a new line)</source>
         <translation>询问 Bread AI…（Enter 发送；Shift+Enter 插入新行）</translation>
     </message>
@@ -1038,13 +1036,13 @@
         <translation>此请求使用的模型</translation>
     </message>
     <message>
-        <location line="+45"/>
-        <location line="+3089"/>
+        <location line="+38"/>
+        <location line="+3097"/>
         <source>Stop the active chat request.</source>
         <translation>停止当前聊天请求。</translation>
     </message>
     <message>
-        <location line="-3088"/>
+        <location line="-3096"/>
         <source>Stop</source>
         <translation>停止</translation>
     </message>
@@ -1065,12 +1063,12 @@
         <translation>Bread AI 已嵌入此处。提供商进程仍与回放进程隔离。</translation>
     </message>
     <message>
-        <location line="+1718"/>
+        <location line="+1729"/>
         <source>This capture already has %1 conversations. Delete one before creating another.</source>
         <translation>此捕获已有 %1 个对话。请先删除一个再新建。</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+19"/>
         <source>Delete conversation</source>
         <translation>删除对话</translation>
     </message>
@@ -1080,8 +1078,8 @@
         <translation>删除此对话及其任务日志和临时文件？正在执行的请求将停止，已保存的抓帧和项目文件会保留。</translation>
     </message>
     <message>
-        <location line="-1758"/>
-        <location line="+1858"/>
+        <location line="-1764"/>
+        <location line="+1864"/>
         <source>The conversation was deleted, but some task files could not be cleaned up. Saved work was kept. %1</source>
         <translation>对话已删除，但部分任务文件未能清理。已保存的工作内容会保留。%1</translation>
     </message>
@@ -1091,7 +1089,7 @@
         <translation>无法保存清理请求，因此未删除此对话。</translation>
     </message>
     <message>
-        <location line="+614"/>
+        <location line="+616"/>
         <location line="+2"/>
         <source>Other</source>
         <translation>其他</translation>
@@ -1131,12 +1129,12 @@
     </message>
     <message>
         <location line="+311"/>
-        <location line="+8860"/>
+        <location line="+8873"/>
         <source>Running</source>
         <translation>正在运行</translation>
     </message>
     <message>
-        <location line="-8846"/>
+        <location line="-8859"/>
         <source>%1 capture action(s) running</source>
         <translation>正在运行 %1 个捕获操作</translation>
     </message>
@@ -1162,7 +1160,7 @@
         <translation>RenderDoc 链接目标无效。</translation>
     </message>
     <message>
-        <location line="+162"/>
+        <location line="+166"/>
         <source>Conversation</source>
         <translation>对话</translation>
     </message>
@@ -1172,17 +1170,17 @@
         <translation>捕获关闭时已中断</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+40"/>
         <source>The stored conversation payload is invalid JSON.</source>
         <translation>存储的对话载荷不是有效的 JSON。</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+8"/>
         <source>The stored conversation payload uses an unsupported schema.</source>
         <translation>存储的对话载荷使用了不受支持的架构。</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+101"/>
         <source>Queued message was not run before the previous session ended</source>
         <translation>上一会话结束前，排队的消息尚未运行</translation>
     </message>
@@ -1192,7 +1190,7 @@
         <translation>为符合本地历史记录限制，恢复副本已被截断。</translation>
     </message>
     <message>
-        <location line="+252"/>
+        <location line="+233"/>
         <source>Capture: %1 | current EID %2 | selected EID %3</source>
         <translation>捕获：%1 | 当前 EID %2 | 已选 EID %3</translation>
     </message>
@@ -1202,16 +1200,16 @@
         <translation>未加载捕获 | 可使用常规聊天</translation>
     </message>
     <message>
-        <location line="-4026"/>
+        <location line="-4031"/>
         <location line="+459"/>
-        <location line="+3575"/>
-        <location line="+6054"/>
+        <location line="+3580"/>
+        <location line="+6067"/>
         <location line="+328"/>
         <source>This action requires an open capture.</source>
         <translation>此操作需要打开一个捕获。</translation>
     </message>
     <message>
-        <location line="-11729"/>
+        <location line="-11740"/>
         <source>Tencent CodeBuddy / Hunyuan Subscription (ACP)</source>
         <comment>provider.codebuddy-acp.title</comment>
         <translation>腾讯 CodeBuddy / 混元订阅（ACP）</translation>
@@ -1252,7 +1250,7 @@
         <translation>添加图片或文件</translation>
     </message>
     <message>
-        <location line="+151"/>
+        <location line="+144"/>
         <source>Add a message describing what the AI should do with the attachments.</source>
         <translation>请添加一条消息，说明希望 AI 如何处理这些附件。</translation>
     </message>
@@ -1341,7 +1339,7 @@
         <translation>剪贴板</translation>
     </message>
     <message>
-        <location line="+2882"/>
+        <location line="+2887"/>
         <source>No stage-scoped shader AI actions are available for this capture.</source>
         <translation>此捕获没有可用的面向特定着色器阶段的 AI 操作。</translation>
     </message>
@@ -1492,18 +1490,18 @@
         <translation>检查连接</translation>
     </message>
     <message>
-        <location line="-5543"/>
+        <location line="-5541"/>
         <source>Conversation selection</source>
         <translation>对话中选中的内容</translation>
     </message>
     <message>
         <location line="+70"/>
-        <location line="+3158"/>
+        <location line="+3159"/>
         <source>Task progress</source>
         <translation>任务进度</translation>
     </message>
     <message>
-        <location line="-3156"/>
+        <location line="-3157"/>
         <source>Show the steps and status of the active AI task.</source>
         <translation>显示当前 AI 任务的步骤和状态。</translation>
     </message>
@@ -1513,7 +1511,7 @@
         <translation>添加附件</translation>
     </message>
     <message>
-        <location line="+358"/>
+        <location line="+351"/>
         <source>Selected text</source>
         <translation>选中的文本</translation>
     </message>
@@ -1657,13 +1655,13 @@ Size: %2 bytes</source>
         <translation>预览附件：%1</translation>
     </message>
     <message>
-        <location line="-2704"/>
+        <location line="-2697"/>
         <source>Claude Code (ACP subscription)</source>
         <comment>provider.claude-code-acp.title</comment>
         <translation>Claude Code（ACP 订阅）</translation>
     </message>
     <message>
-        <location line="+1150"/>
+        <location line="+1143"/>
         <source>A referenced file changed after it was added. Remove it and add it again.</source>
         <translation>引用的文件在添加后已发生更改。请将其移除后重新添加。</translation>
     </message>
@@ -1698,7 +1696,7 @@ Size: %2 bytes</source>
         <translation>移除附件：%1</translation>
     </message>
     <message>
-        <location line="+1269"/>
+        <location line="+1277"/>
         <source>Step %1 of %2</source>
         <translation>第 %1/%2 步</translation>
     </message>
@@ -1723,7 +1721,7 @@ Size: %2 bytes</source>
         <translation>等待中</translation>
     </message>
     <message>
-        <location line="-4451"/>
+        <location line="-4448"/>
         <source>Could not persist Bread AI conversations:</source>
         <translation>无法保存 Bread AI 对话：</translation>
     </message>
@@ -1757,7 +1755,7 @@ Size: %2 bytes</source>
         <translation>正在检查…</translation>
     </message>
     <message>
-        <location line="+1835"/>
+        <location line="+1831"/>
         <source>Antigravity CLI (ACP)</source>
         <comment>provider.antigravity-acp.title</comment>
         <translation>Antigravity CLI (ACP)</translation>
@@ -2007,7 +2005,7 @@ Size: %2 bytes</source>
         <translation>当前所选模型的思考强度</translation>
     </message>
     <message>
-        <location line="+2998"/>
+        <location line="+2999"/>
         <source>step ended</source>
         <translation>本步骤已结束</translation>
     </message>
@@ -2052,29 +2050,39 @@ Size: %2 bytes</source>
         <translation>当前着色器工作区中无法打开此源码链接。</translation>
     </message>
     <message>
-        <location line="+336"/>
+        <location line="+340"/>
         <source>Attachment content unavailable</source>
         <translation>附件内容不可用</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+156"/>
+        <location line="+168"/>
         <source>Stored attachment data was invalid and was not loaded.</source>
         <translation>保存的附件数据无效，未予加载。</translation>
     </message>
     <message>
-        <location line="-155"/>
-        <location line="+158"/>
+        <location line="-167"/>
+        <location line="+170"/>
         <source>%1 attachment(s) were not persisted because the bounded local conversation store was full.</source>
         <translation>由于受限容量的本地对话存储空间已满，未保存 %1 个附件。</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+28"/>
         <source>The conversation history for this capture could not be loaded: %1 Nothing will be written to it in this session, so the stored history is not lost; reopen the capture to try again.</source>
         <translation>无法加载此捕获的对话历史：%1 本次会话不会写入该历史，以免丢失已保存的内容；请重新打开捕获后重试。</translation>
     </message>
     <message>
-        <location line="+929"/>
+        <location line="-121"/>
+        <source>The same conversation appears in both the global and capture histories.</source>
+        <translation>全局记录和捕获记录中存在同一个对话。</translation>
+    </message>
+    <message>
+        <location line="+116"/>
+        <source>The global conversation history could not be loaded: %1 Nothing will be written to it in this session. Reopen Bread AI to try again.</source>
+        <translation>无法加载全局对话历史：%1 本次会话不会写入该历史。请重新打开 Bread AI 后重试。</translation>
+    </message>
+    <message>
+        <location line="+912"/>
         <source>Checking the connection. Close this window to cancel.</source>
         <translation>正在检查连接，关闭此窗口可取消检查。</translation>
     </message>
@@ -2900,23 +2908,23 @@ Device code: %1</source>
     </message>
     <message>
         <location line="+4657"/>
-        <location line="+753"/>
+        <location line="+766"/>
         <source>Add or select an AI connection first.</source>
         <translation>请先添加或选择 AI 连接。</translation>
     </message>
     <message>
-        <location line="-738"/>
+        <location line="-751"/>
         <source>Host missing</source>
         <translation>找不到主机</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2864"/>
+        <location line="+2880"/>
         <source>Chat ready</source>
         <translation>聊天就绪</translation>
     </message>
     <message>
-        <location line="-2871"/>
+        <location line="-2887"/>
         <source>Waiting for bridge</source>
         <translation>正在等待桥接</translation>
     </message>
@@ -2926,7 +2934,7 @@ Device code: %1</source>
         <translation>添加连接</translation>
     </message>
     <message>
-        <location line="+2820"/>
+        <location line="+2836"/>
         <source>Turn ended with unfinished work</source>
         <translation>本轮已结束，仍有未完成内容</translation>
     </message>
@@ -2946,10 +2954,10 @@ Device code: %1</source>
         <translation>已连接</translation>
     </message>
     <message>
-        <location line="-2448"/>
+        <location line="-2464"/>
         <location line="+157"/>
         <location line="+23"/>
-        <location line="+479"/>
+        <location line="+492"/>
         <location line="+51"/>
         <source>The current RenderDoc state could not be frozen for this AI request.</source>
         <translation>无法为此 AI 请求冻结当前 RenderDoc 状态。</translation>
@@ -2991,14 +2999,14 @@ Device code: %1</source>
         <translation>无法启动</translation>
     </message>
     <message>
-        <location line="-843"/>
-        <location line="+696"/>
+        <location line="-856"/>
+        <location line="+709"/>
         <location line="+476"/>
         <source>The capture bridge is not ready yet.</source>
         <translation>捕获桥接尚未就绪。</translation>
     </message>
     <message>
-        <location line="-12131"/>
+        <location line="-12142"/>
         <source>This wizard opens `qwen` for /auth, then tests `qwen --acp`. Choose an authentication method offered by your CLI version. ACP model choices are used when exposed; otherwise use the configured default or enter an exact model.</source>
         <comment>provider.qwen-acp.note</comment>
         <translation>向导会打开 `qwen` 进行 /auth 设置，然后测试 `qwen --acp`。请选择当前 CLI 版本提供的认证方式。若 ACP 提供模型选项，可从中选择；否则请使用已配置的默认模型，或输入准确的模型标识。</translation>
@@ -3011,13 +3019,13 @@ Device code: %1</source>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+7158"/>
+        <location line="+7156"/>
         <source>Complete DeepSeek sign-in or save an API key in the browser. Bread AI will test the connection automatically.</source>
         <comment>provider.deepseek-harness-acp.subscription_instruction</comment>
         <translation>在浏览器中完成 DeepSeek 登录或保存 API 密钥。Bread AI 会自动测试连接。</translation>
     </message>
     <message>
-        <location line="-7153"/>
+        <location line="-7151"/>
         <source>Type /auth in the Qwen terminal and select the sign-in or API provider for this connection. Exit after /doctor reports a usable configuration.</source>
         <comment>provider.qwen-acp.subscription_instruction</comment>
         <translation>在 Qwen 终端输入 /auth，为此连接选择登录方式或 API 提供商。/doctor 确认配置可用后退出终端。</translation>
@@ -3192,7 +3200,7 @@ Device code: %1</source>
         <translation>整理当前着色器</translation>
     </message>
     <message>
-        <location line="+304"/>
+        <location line="+297"/>
         <source>Use @renderdoc-explain-event to reorganize this entire frame&apos;s rendering flow. Follow the skill workflow, inspect the capture evidence again, and update the Frame Rendering Flow window, including any existing diagram.</source>
         <translation>使用 @renderdoc-explain-event 重新整理这一整帧的渲染流程。遵循技能流程，重新检查捕获证据，并更新帧渲染流程图窗口中已有的流程图。</translation>
     </message>
@@ -3202,7 +3210,7 @@ Device code: %1</source>
         <translation>无法编码渲染目标标记。</translation>
     </message>
     <message>
-        <location line="+3490"/>
+        <location line="+3495"/>
         <source>Use @renderdoc-shader-workbench to reorganize the selected Shader. Follow the skill workflow and update its Shader Workspace source and explanation, including any existing organization.</source>
         <translation>使用 @renderdoc-shader-workbench 重新整理所选着色器。遵循技能流程，更新着色器工作区中的源码和说明，包括已有的整理结果。</translation>
     </message>
@@ -3429,12 +3437,12 @@ Device code: %1</source>
         <translation>Bread AI 上下文冻结失败：</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+31"/>
         <source>Timed out waiting for asynchronous Bread AI context freeze</source>
         <translation>等待异步 Bread AI 上下文冻结超时</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+73"/>
         <location line="+341"/>
         <source>Could not remove temporary Bread AI context file:</source>
         <translation>无法删除临时 Bread AI 上下文文件：</translation>
@@ -3505,12 +3513,12 @@ Device code: %1</source>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+1395"/>
+        <location line="+1398"/>
         <source>Thinking...</source>
         <translation>正在思考…</translation>
     </message>
     <message>
-        <location line="-1330"/>
+        <location line="-1333"/>
         <source>Adjust direction is available when this conversation has an active AI request. The message remains queued.</source>
         <translation>仅当此对话存在当前 AI 请求时才能调整方向。该消息仍处于排队状态。</translation>
     </message>
@@ -3584,18 +3592,18 @@ Additional direction from the user (re-plan and continue from the preserved cont
     </message>
     <message>
         <location line="+112"/>
-        <location line="+827"/>
+        <location line="+830"/>
         <source>The AI is waiting for an answer, but its question could not be displayed. Reply in your own words to continue.</source>
         <translation>AI 正在等待回答，但问题未能显示。请直接输入回答以继续。</translation>
     </message>
     <message>
-        <location line="-818"/>
-        <location line="+833"/>
+        <location line="-821"/>
+        <location line="+836"/>
         <source>AI result contained an invalid terminal status.</source>
         <translation>AI 结果包含无效的终止状态。</translation>
     </message>
     <message>
-        <location line="-827"/>
+        <location line="-830"/>
         <source>Bread AI task ended without a validated terminal result:</source>
         <translation>Bread AI 任务结束时未提供经过验证的最终结果：</translation>
     </message>
@@ -3625,7 +3633,7 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>Bread AI 操作失败，但没有错误消息。</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+115"/>
         <source>AI task event exceeded the safe line limit.</source>
         <translation>AI 任务事件超过安全行数限制。</translation>
     </message>
@@ -3702,12 +3710,12 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>[后续推理内容见智能体监视器]</translation>
     </message>
     <message>
-        <location line="-8792"/>
+        <location line="-8805"/>
         <source>The artifact no longer exists: %1</source>
         <translation>产物已不存在：%1</translation>
     </message>
     <message>
-        <location line="+8815"/>
+        <location line="+8828"/>
         <location line="+19"/>
         <source>Tool: %1</source>
         <translation>工具：%1</translation>
@@ -3785,7 +3793,7 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>已取消</translation>
     </message>
     <message>
-        <location line="-4609"/>
+        <location line="-4625"/>
         <source>New...</source>
         <translation>新建...</translation>
     </message>
@@ -4361,13 +4369,13 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>读取脚本随 Bread AI 一起提供；你选择的解释器只需要安装 UnityPy 包（pip install UnityPy）。</translation>
     </message>
     <message>
-        <location line="-12228"/>
+        <location line="-12222"/>
         <location line="+110"/>
         <source>Claude sign-in</source>
         <translation>Claude 登录状态</translation>
     </message>
     <message>
-        <location line="+2100"/>
+        <location line="+2096"/>
         <source>This Claude connection is not signed in. Use Save and Connect to sign in to its isolated profile.</source>
         <comment>subscription.claude-account-unauthenticated</comment>
         <translation>此 Claude 连接尚未登录。请使用“保存并连接”，在该连接的独立配置中完成登录。</translation>
@@ -4412,7 +4420,7 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>标记渲染目标</translation>
     </message>
     <message>
-        <location line="+547"/>
+        <location line="+540"/>
         <source>The capture connection is not ready. Try drawing again after it connects.</source>
         <translation>捕获连接尚未就绪，请连接成功后再绘制标记。</translation>
     </message>
@@ -4448,7 +4456,7 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>编辑标记</translation>
     </message>
     <message>
-        <location line="+1708"/>
+        <location line="+1716"/>
         <source>This CBuffer link no longer matches the source capture or reflected parameter.</source>
         <translation>此 CBuffer 链接已不再匹配来源捕获或反射参数。</translation>
     </message>
@@ -4458,7 +4466,7 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>保存的着色器源码已更改。请刷新此代码片段后再跳转。</translation>
     </message>
     <message>
-        <location line="-4154"/>
+        <location line="-4155"/>
         <source>The provider&apos;s account lookup timed out. Retrying in %1 seconds (%2 of %3).</source>
         <comment>task.provider.retry-session</comment>
         <translation>提供方账号查询超时，将在 %1 秒后重试（第 %2/%3 次）。</translation>
@@ -4470,12 +4478,12 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>提供方连接已恢复，继续处理请求。</translation>
     </message>
     <message>
-        <location line="+4226"/>
+        <location line="+4227"/>
         <source>This texture is not bound to an input or output at the linked event.</source>
         <translation>链接对应的事件未将此纹理绑定为输入或输出。</translation>
     </message>
     <message>
-        <location line="-3389"/>
+        <location line="-3390"/>
         <source>Conversation AI boost</source>
         <translation>对话破甲</translation>
     </message>
@@ -4485,7 +4493,7 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>仅对本对话生效的 AI 破甲。关闭时保持默认行为。</translation>
     </message>
     <message>
-        <location line="+4067"/>
+        <location line="+4065"/>
         <source>AI boost is ON for this conversation. Click to turn it off.</source>
         <translation>本对话已开启 AI 破甲。点击关闭。</translation>
     </message>
@@ -4567,29 +4575,24 @@ Additional direction from the user (re-plan and continue from the preserved cont
 <context>
     <name>AIConversationStore</name>
     <message>
-        <location filename="../Windows/AI/AIConversationStore.cpp" line="+124"/>
-        <source>A capture path is required to load conversation history.</source>
-        <translation>加载对话历史记录需要捕获文件路径。</translation>
-    </message>
-    <message>
-        <location line="+7"/>
+        <location filename="../Windows/AI/AIConversationStore.cpp" line="+139"/>
         <source>The application data directory is unavailable.</source>
         <translation>应用程序数据目录不可用。</translation>
     </message>
     <message>
         <location line="+11"/>
-        <location line="+146"/>
+        <location line="+148"/>
         <source>The conversation store is larger than the allowed limit.</source>
         <translation>对话存储文件超过允许的大小限制。</translation>
     </message>
     <message>
-        <location line="-138"/>
-        <location line="+155"/>
+        <location line="-140"/>
+        <location line="+157"/>
         <source>Unable to open the conversation store: %1</source>
         <translation>无法打开对话存储文件：%1</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-148"/>
         <source>Unable to read the conversation store: %1</source>
         <translation>无法读取对话存储文件：%1</translation>
     </message>
@@ -4600,12 +4603,12 @@ Additional direction from the user (re-plan and continue from the preserved cont
     </message>
     <message>
         <location line="+9"/>
-        <location line="+101"/>
+        <location line="+103"/>
         <source>The conversation store uses an unsupported schema.</source>
         <translation>对话存储文件使用了不受支持的数据架构。</translation>
     </message>
     <message>
-        <location line="-94"/>
+        <location line="-96"/>
         <source>The conversation store belongs to a different capture.</source>
         <translation>对话存储文件属于另一个捕获。</translation>
     </message>

@@ -69,6 +69,27 @@ QString storageDirectory()
   // i18n-ignore: Fixed per-application storage path, shared with the UI configuration root.
   return ConfigFilePath(QStringLiteral("ReplayLab/conversations"));
 }
+
+QString storeOwnerPath(const QString &capturePath, const QString &directory)
+{
+  if(!capturePath.trimmed().isEmpty() || directory.isEmpty())
+    return AIConversationStore::NormalizedCapturePath(capturePath);
+
+  // Bread 1.46.146 used this synthetic capture path for global chats. Hash and validate the
+  // same owner so existing files can be read in place.
+  // i18n-ignore: Historical storage identity, never displayed.
+  return AIConversationStore::NormalizedCapturePath(QDir(directory).filePath(QStringLiteral("global.json")));
+}
+
+QString storeFilePath(const QString &directory, const QString &ownerPath)
+{
+  if(directory.isEmpty())
+    return QString();
+
+  const QByteArray digest =
+      QCryptographicHash::hash(ownerPath.toUtf8(), QCryptographicHash::Sha256).toHex();
+  return QDir(directory).filePath(QString::fromLatin1(digest) + QStringLiteral(".json"));
+}
 };    // namespace
 
 QString AIConversationStore::NormalizedCapturePath(const QString &capturePath)
@@ -94,27 +115,8 @@ QString AIConversationStore::NormalizedCapturePath(const QString &capturePath)
 
 QString AIConversationStore::StoragePathForCapture(const QString &capturePath)
 {
-  const QString normalised = NormalizedCapturePath(capturePath);
   const QString directory = storageDirectory();
-  if(directory.isEmpty())
-    return QString();
-
-  // A conversation that belongs to no capture is not a conversation nobody owns: the operator
-  // starts it before loading anything, and expects to find it later whichever capture they open.
-  // Give that case a fixed store instead of dropping the history on the floor.
-  if(normalised.isEmpty())
-    // i18n-ignore: fixed store file name, never shown to users.
-    return QDir(directory).filePath(QStringLiteral("global.json"));
-
-  const QByteArray digest =
-      QCryptographicHash::hash(normalised.toUtf8(), QCryptographicHash::Sha256).toHex();
-  return QDir(directory).filePath(QString::fromLatin1(digest) + QStringLiteral(".json"));
-}
-
-
-QString AIConversationStore::GlobalStoragePath()
-{
-  return StoragePathForCapture(QString());
+  return storeFilePath(directory, storeOwnerPath(capturePath, directory));
 }
 
 static bool readConversationStore(const QString &normalised, const QString &storePath,
@@ -132,13 +134,6 @@ static bool readConversationStore(const QString &normalised, const QString &stor
     return false;
   }
 
-  if(normalised.isEmpty())
-  {
-    setError(error, QCoreApplication::translate(
-                        "AIConversationStore",
-                        "A capture path is required to load conversation history."));
-    return false;
-  }
   if(storePath.isEmpty())
   {
     setError(error, QCoreApplication::translate("AIConversationStore",
@@ -226,8 +221,9 @@ static bool readConversationStore(const QString &normalised, const QString &stor
 
 bool AIConversationStore::Load(const QString &capturePath, QByteArray *payload, QString *error)
 {
-  const QString normalised = NormalizedCapturePath(capturePath);
-  const QString storePath = StoragePathForCapture(capturePath);
+  const QString directory = storageDirectory();
+  const QString normalised = storeOwnerPath(capturePath, directory);
+  const QString storePath = storeFilePath(directory, normalised);
   if(!readConversationStore(normalised, storePath, payload, error))
     return false;
   rememberBaseline(storePath, *payload);
@@ -272,12 +268,13 @@ bool AIConversationStore::Load(const QString &capturePath, QByteArray *payload, 
   {
     if(QDir::cleanPath(root).compare(current, pathCase) == 0)
       continue;
-    const QString legacyPath = QDir(root).filePath(QFileInfo(storePath).fileName());
+    const QString legacyOwner = storeOwnerPath(capturePath, root);
+    const QString legacyPath = storeFilePath(root, legacyOwner);
     if(!QFileInfo::exists(legacyPath))
       continue;
     QByteArray legacy;
     QString legacyError;
-    if(!readConversationStore(normalised, legacyPath, &legacy, &legacyError))
+    if(!readConversationStore(legacyOwner, legacyPath, &legacy, &legacyError))
     {
       setError(error, legacyError);
       continue;
@@ -296,7 +293,7 @@ bool AIConversationStore::Load(const QString &capturePath, QByteArray *payload, 
     const QJsonObject merged = combined.isEmpty() ? oldDocument.object() :
         AIConversationMerge::merge(newDocument.object(), oldDocument.object());
     const QByteArray next = QJsonDocument(merged).toJson(QJsonDocument::Compact);
-    if(next.size() > MaximumPayloadBytes || merged.value(QStringLiteral("conversations")).toArray().size() > 32)
+    if(next.size() > MaximumPayloadBytes)
     {
       setError(error, QCoreApplication::translate("AIConversationStore",
                                                 "The conversation store is larger than the allowed limit."));
@@ -332,14 +329,9 @@ bool AIConversationStore::Save(const QString &capturePath, const QByteArray &pay
   if(error)
     error->clear();
 
-  const QString normalised = NormalizedCapturePath(capturePath);
-  const QString storePath = StoragePathForCapture(capturePath);
-  if(normalised.isEmpty())
-  {
-    // i18n-ignore: Save failure is written only to the internal diagnostic log.
-    setError(error, QStringLiteral("A capture path is required to save conversation history."));
-    return false;
-  }
+  const QString directoryPath = storageDirectory();
+  const QString normalised = storeOwnerPath(capturePath, directoryPath);
+  const QString storePath = storeFilePath(directoryPath, normalised);
   if(storePath.isEmpty())
   {
     // i18n-ignore: Save failure is written only to the internal diagnostic log.

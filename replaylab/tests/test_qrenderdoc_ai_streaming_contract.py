@@ -785,9 +785,15 @@ def test_conversations_own_model_affinity_and_run_in_independent_process_lanes()
     # A store this session could not read is never written back, so a transient read
     # failure (file locked, size cap, newer schema) cannot replace the user's history
     # with the blank thread the panel creates to stay usable.
-    assert "if((repairedConnectionSelections || removedDeletedConversations) && !m_ConversationStoreReadOnly)" in source
-    assert "if(m_ConversationStoreReadOnly)\n    return;" in source
-    assert "m_ConversationStoreReadOnly = !storeError.isEmpty();" in source
+    assert "if(!m_GlobalConversationStoreReadOnly)\n    saveConversationScope(QString());" in source
+    assert "!m_CaptureConversationPath.isEmpty() && !m_CaptureConversationStoreReadOnly" in source
+    assert "m_GlobalConversationStoreReadOnly = !globalError.isEmpty();" in source
+    assert "m_CaptureConversationStoreReadOnly = !captureError.isEmpty();" in source
+    schedule_save = _section(
+        source, "void AIAssistant::scheduleConversationSave()", "void AIAssistant::updateBoostButton()"
+    )
+    assert "m_ConversationSaveTimer->start(" in schedule_save
+    assert "m_CaptureConversationPath" not in schedule_save
     assert "if(repairedConnectionSelections && !m_LoadingConversations)" in selection
     assert "Wait for active AI tasks before switching models." not in selection
     assert "Wait for active AI tasks before switching connections." not in selection

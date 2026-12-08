@@ -259,6 +259,7 @@ private:
   void refreshConversationList();
   void refreshPendingChats();
   void createConversation();
+  ConversationThread newConversation() const;
   void deleteConversation(const QString &conversationId = QString());
   void forgetDeletedTask(const QString &taskId);
   void toggleConversationPinned(const QString &conversationId);
@@ -292,6 +293,7 @@ private:
 
   void loadConversations();
   void saveConversations();
+  void saveConversationScope(const QString &capturePath);
   void scheduleConversationSave();
   void resetConversations();
   QJsonObject conversationToJSON(const ConversationThread &thread, int *remainingChars) const;
@@ -599,5 +601,6 @@ private:
   bool m_LoadingConversations = false;
   // Set when this capture's conversation store could not be read. The store is then
   // never written, so a transient read failure cannot destroy the stored history.
-  bool m_ConversationStoreReadOnly = false;
+  bool m_GlobalConversationStoreReadOnly = false;
+  bool m_CaptureConversationStoreReadOnly = false;
 };

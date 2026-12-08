@@ -2991,8 +2991,6 @@ void drainConversationSaveQueue(const std::shared_ptr<AIConversationSaveQueueSta
 void queueConversationDocumentSave(const QString &capturePath, const QJsonDocument &document)
 {
   const QString normalizedPath = AIConversationStore::NormalizedCapturePath(capturePath);
-  if(normalizedPath.isEmpty())
-    return;
 
   const std::shared_ptr<AIConversationSaveQueueState> state = aiConversationSaveQueueState();
   bool startWorker = false;
@@ -3027,8 +3025,6 @@ bool latestConversationPayload(const QString &capturePath, QByteArray *payload)
   if(!payload)
     return false;
   const QString normalizedPath = AIConversationStore::NormalizedCapturePath(capturePath);
-  if(normalizedPath.isEmpty())
-    return false;
   const std::shared_ptr<AIConversationSaveQueueState> state = aiConversationSaveQueueState();
   QJsonDocument document;
   {
@@ -6392,21 +6388,31 @@ void AIAssistant::resetConversations()
   m_ComposerSystemThumbnails.clear();
   m_ComposerSystemAnimations.clear();
   rebuildAttachmentChips();
+  m_Conversations.push_back(newConversation());
+  m_ActiveConversationId = m_Conversations.back().id;
+  refreshConversationList();
+  renderConversation();
+}
+
+AIAssistant::ConversationThread AIAssistant::newConversation() const
+{
   ConversationThread thread;
   thread.id = lit("conversation-") + newTaskId();
   thread.title = tr("New conversation");
   thread.profileId = m_ActiveProfile;
   thread.modelId = m_ActiveModel;
   thread.createdMs = thread.updatedMs = QDateTime::currentMSecsSinceEpoch();
-  m_Conversations.push_back(thread);
-  m_ActiveConversationId = thread.id;
-  refreshConversationList();
-  renderConversation();
+  thread.captureKey = m_CaptureConversationPath;
+  return thread;
 }
 
 void AIAssistant::createConversation()
 {
-  if(m_Conversations.size() >= MaxConversationThreads)
+  const QString &capturePath = m_CaptureConversationPath;
+  const int scopeCount = int(std::count_if(
+      m_Conversations.cbegin(), m_Conversations.cend(),
+      [&capturePath](const ConversationThread &thread) { return thread.captureKey == capturePath; }));
+  if(scopeCount >= MaxConversationThreads)
   {
     QSet<QString> protectedIds;
     protectedIds.insert(m_ActiveConversationId);
@@ -6421,7 +6427,8 @@ void AIAssistant::createConversation()
     int removable = -1;
     for(int i = 0; i < m_Conversations.size(); ++i)
     {
-      if(m_Conversations[i].messages.isEmpty() && !m_Conversations[i].pinned &&
+      if(m_Conversations[i].captureKey == capturePath && m_Conversations[i].messages.isEmpty() &&
+         !m_Conversations[i].pinned &&
          !protectedIds.contains(m_Conversations[i].id))
       {
         removable = i;
@@ -6439,16 +6446,9 @@ void AIAssistant::createConversation()
     m_Conversations.remove(removable);
   }
 
-  ConversationThread thread;
-  thread.id = lit("conversation-") + newTaskId();
-  thread.title = tr("New conversation");
-  thread.profileId = m_ActiveProfile;
-  thread.modelId = m_ActiveModel;
-  thread.createdMs = thread.updatedMs = QDateTime::currentMSecsSinceEpoch();
-  // Follows the capture that was open when it was created; empty means global.
-  thread.captureKey = m_CaptureConversationPath;
-  m_Conversations.push_back(thread);
-  selectConversation(thread.id);
+  m_Conversations.push_back(newConversation());
+  selectConversation(m_Conversations.back().id);
+  saveConversations();
 }
 
 void AIAssistant::deleteConversation(const QString &conversationId)
@@ -8032,8 +8032,6 @@ bool AIAssistant::conversationFromJSON(const QJsonObject &object, ConversationTh
   thread.profileId = object.value(lit("profileId")).toString();
   // i18n-ignore: Stable AI connection/model identifiers in the local conversation store.
   thread.modelId = object.value(lit("modelId")).toString();
-  // i18n-ignore: persisted conversation store field name.
-  thread.captureKey = object.value(lit("captureKey")).toString().left(1024);
   thread.reasoningEfforts = object.value(QStringLiteral("reasoningEfforts")).toObject();
   thread.createdMs = object.value(lit("createdUnixMs")).toString().toLongLong();
   thread.updatedMs = object.value(lit("updatedUnixMs")).toString().toLongLong();
@@ -8173,7 +8171,6 @@ bool AIAssistant::conversationFromJSON(const QJsonObject &object, ConversationTh
 void AIAssistant::loadConversations()
 {
   m_LoadingConversations = true;
-  m_ConversationStoreReadOnly = false;
   m_Conversations.clear();
   m_ComposerAttachments.clear();
   m_ComposerSystemThumbnails.clear();
@@ -8182,131 +8179,97 @@ void AIAssistant::loadConversations()
   discardAllChatContextFreezes();
   m_ChatQueue.clear();
   m_ActiveConversationId.clear();
-  QString storeError;
   bool removedDeletedConversations = false;
   QJsonArray interruptedQueue;
-  // Conversations started without a capture belong to no file, so they are stored globally and
-  // shown whatever capture is open. Load that store first; the capture-specific store is merged
-  // on top by id, so a thread is never duplicated and a capture's own history stays its own.
-  {
-    const QString globalPath = AIConversationStore::GlobalStoragePath();
-    if(!globalPath.isEmpty())
-    {
-      QByteArray encoded;
-      const bool loaded = latestConversationPayload(globalPath, &encoded) ||
-                          AIConversationStore::Load(globalPath, &encoded, &storeError);
-      if(loaded && !encoded.isEmpty())
-      {
-        QJsonParseError parseError;
-        const QJsonDocument document = QJsonDocument::fromJson(encoded, &parseError);
-        if(parseError.error == QJsonParseError::NoError && document.isObject())
-        {
-          const QJsonObject root = document.object();
-          const QString storeSchema = root.value(lit("schema")).toString();
-          if(storeSchema == lit("replaylab-ai-conversations/v2") ||    // i18n-ignore: conversation store schema
-             storeSchema == lit("replaylab-ai-conversations/v3") ||    // i18n-ignore: conversation store schema
-             storeSchema == lit("replaylab-ai-conversations/v4") ||    // i18n-ignore: conversation store schema
-             storeSchema == lit("replaylab-ai-conversations/v5"))    // i18n-ignore: conversation store schema
-          {
-            const QJsonArray globalThreads = root.value(lit("conversations")).toArray();
-            for(int i = 0; i < globalThreads.size() && m_Conversations.size() < MaxConversationThreads; ++i)
-            {
-              if(!globalThreads[i].isObject())
-                continue;
-              ConversationThread thread;
-              if(!conversationFromJSON(globalThreads[i].toObject(), thread))
-                continue;
-              if(conversationDeletionRequested(taskEventRoot(), thread.id))
-              {
-                removedDeletedConversations = true;
-                continue;
-              }
-              thread.captureKey.clear();
-              m_Conversations.push_back(thread);
-            }
-          }
-        }
-      }
-    }
-  }
-  if(!m_CaptureConversationPath.isEmpty())
-  {
+  const QString eventRoot = taskEventRoot();
+  const auto loadScope = [&](const QString &capturePath, QString &activeId) -> QString {
     QByteArray encoded;
-    // A capture can be closed and reopened before its low-priority disk commit runs. Prefer the
-    // newest in-process generation for this normalized key so reopening never hydrates stale disk
-    // state, without making the GUI wait for QSaveFile.
-    const bool loaded = latestConversationPayload(m_CaptureConversationPath, &encoded) ||
-                        AIConversationStore::Load(m_CaptureConversationPath, &encoded,
-                                                  &storeError);
-    if(loaded)
+    QString error;
+    // Prefer an in-process snapshot when a capture or panel was reopened before the writer
+    // committed the newest generation.
+    if(!latestConversationPayload(capturePath, &encoded) &&
+       !AIConversationStore::Load(capturePath, &encoded, &error))
+      return error;
+    if(encoded.isEmpty())
+      return error;
+
+    QJsonParseError parseError;
+    const QJsonDocument document = QJsonDocument::fromJson(encoded, &parseError);
+    if(parseError.error != QJsonParseError::NoError || !document.isObject())
+      return tr("The stored conversation payload is invalid JSON.");
+
+    const QJsonObject root = document.object();
+    const QString storeSchema = root.value(lit("schema")).toString();    // i18n-ignore: conversation store field
+    if(storeSchema != lit("replaylab-ai-conversations/v2") &&    // i18n-ignore: conversation store schema ID
+       storeSchema != lit("replaylab-ai-conversations/v3") &&    // i18n-ignore: conversation store schema ID
+       storeSchema != lit("replaylab-ai-conversations/v4") &&    // i18n-ignore: conversation store schema ID
+       storeSchema != lit("replaylab-ai-conversations/v5"))    // i18n-ignore: conversation store schema ID
+      return tr("The stored conversation payload uses an unsupported schema.");
+
+    // i18n-ignore: Persisted conversation array field.
+    for(const QJsonValue &row : root.value(lit("conversations")).toArray())
     {
-      if(!encoded.isEmpty())
+      ConversationThread thread;
+      if(!row.isObject() || !conversationFromJSON(row.toObject(), thread))
+        continue;
+      if(conversationDeletionRequested(eventRoot, thread.id))
       {
-        QJsonParseError parseError;
-        const QJsonDocument document = QJsonDocument::fromJson(encoded, &parseError);
-        if(parseError.error != QJsonParseError::NoError || !document.isObject())
-        {
-          storeError = tr("The stored conversation payload is invalid JSON.");
-        }
-        else
-        {
-          const QJsonObject root = document.object();
-          const QString storeSchema = root.value(lit("schema")).toString();    // i18n-ignore: conversation store field
-          if(storeSchema != lit("replaylab-ai-conversations/v2") &&    // i18n-ignore: conversation store schema ID
-             storeSchema != lit("replaylab-ai-conversations/v3") &&    // i18n-ignore: conversation store schema ID
-             storeSchema != lit("replaylab-ai-conversations/v4") &&    // i18n-ignore: conversation store schema ID
-             storeSchema != lit("replaylab-ai-conversations/v5"))    // i18n-ignore: conversation store schema ID
-          {
-            storeError = tr("The stored conversation payload uses an unsupported schema.");
-          }
-          else
-          {
-            m_ActiveConversationId = root.value(lit("activeConversationId")).toString();
-            interruptedQueue = root.value(lit("queuedMessages")).toArray();
-            const QJsonArray threads = root.value(lit("conversations")).toArray();
-            for(int i = 0; i < threads.size() && m_Conversations.size() < MaxConversationThreads;
-                ++i)
-            {
-              if(!threads[i].isObject())
-                continue;
-              ConversationThread thread;
-              if(conversationFromJSON(threads[i].toObject(), thread))
-              {
-                if(conversationDeletionRequested(taskEventRoot(), thread.id))
-                  removedDeletedConversations = true;
-                else if(!conversation(thread.id))
-                  m_Conversations.push_back(thread);
-              }
-            }
-          }
-        }
+        removedDeletedConversations = true;
+        continue;
       }
+      if(conversation(thread.id))
+      {
+        // Keep both files intact if legacy or concurrent snapshots disagree about ownership.
+        error = tr("The same conversation appears in both the global and capture histories.");
+        continue;
+      }
+      // The store establishes ownership. Older RDC stores did not record captureKey, and
+      // Save Capture As may have copied a row that still names its previous path.
+      thread.captureKey = capturePath;
+      m_Conversations.push_back(thread);
     }
-  }
+
+    // i18n-ignore: Persisted conversation selection field.
+    activeId = root.value(lit("activeConversationId")).toString();
+    const ConversationThread *activeThread = conversation(activeId);
+    if(!activeThread || activeThread->captureKey != capturePath)
+      activeId.clear();
+
+    // Older releases copied the queue into both stores. Recover each accepted turn only in
+    // the store that owns its conversation.
+    // i18n-ignore: Persisted pending-chat array field.
+    const QJsonArray queued = root.value(lit("queuedMessages")).toArray();
+    for(int i = qMax(0, queued.size() - MaxPendingChats); i < queued.size(); ++i)
+    {
+      // i18n-ignore: Persisted pending-chat owner field.
+      const QString conversationId = queued[i].toObject().value(lit("conversationId")).toString();
+      const ConversationThread *thread = conversation(conversationId);
+      if(thread && thread->captureKey == capturePath)
+        interruptedQueue.append(queued[i]);
+    }
+    return error;
+  };
+
+  QString globalActive, captureActive;
+  const QString globalError = loadScope(QString(), globalActive);
+  QString captureError;
+  if(!m_CaptureConversationPath.isEmpty())
+    captureError = loadScope(m_CaptureConversationPath, captureActive);
+  m_ActiveConversationId = captureActive.isEmpty() ? globalActive : captureActive;
   if(m_Conversations.isEmpty())
-  {
-    ConversationThread thread;
-    thread.id = lit("conversation-") + newTaskId();
-    thread.title = tr("New conversation");
-    thread.profileId = m_ActiveProfile;
-    thread.modelId = m_ActiveModel;
-    thread.createdMs = thread.updatedMs = QDateTime::currentMSecsSinceEpoch();
-    // A conversation created while a capture is open follows that capture; one created with
-    // nothing loaded stays global and remains visible from every capture.
-    thread.captureKey = m_CaptureConversationPath;
-    m_Conversations.push_back(thread);
-    m_ActiveConversationId = thread.id;
-  }
+    m_Conversations.push_back(newConversation());
   if(!conversation(m_ActiveConversationId))
-    m_ActiveConversationId = m_Conversations.back().id;
+  {
+    const auto latest = std::max_element(
+        m_Conversations.cbegin(), m_Conversations.cend(),
+        [](const ConversationThread &a, const ConversationThread &b) { return a.updatedMs < b.updatedMs; });
+    m_ActiveConversationId = latest->id;
+  }
   const bool repairedConnectionSelections = repairConversationConnectionSelections();
   syncConnectionSelectionFromConversation();
-  const int queuedFirst = qMax(0, interruptedQueue.size() - MaxPendingChats);
-  for(int i = queuedFirst; i < interruptedQueue.size(); ++i)
+  for(const QJsonValue &value : interruptedQueue)
   {
-    if(!interruptedQueue[i].isObject())
-      continue;
-    const QJsonObject row = interruptedQueue[i].toObject();
+    const QJsonObject row = value.toObject();
     const QString taskId = row.value(lit("taskId")).toString();
     const QString conversationId = row.value(lit("conversationId")).toString();
     const QString prompt = row.value(lit("prompt")).toString().left(MaxConversationMessageChars);
@@ -8363,22 +8326,25 @@ void AIAssistant::loadConversations()
   }
   if(ConversationThread *active = conversation(m_ActiveConversationId))
     active->unread = false;
-  // A store that could not be read is not a store that is empty. The reasons Load()
-  // reports include an anti-virus or backup process holding the file, a payload over
-  // the size cap and a schema a newer build wrote -- all recoverable, and all of them
-  // used to end with the next save replacing the user's whole history with the one
-  // blank thread created above. Stay read-only until this capture is loaded again.
-  m_ConversationStoreReadOnly = !storeError.isEmpty();
+  // A read failure is not an empty store. Protect only the affected scope, so an RDC
+  // with an unreadable history can still use and persist its global conversations.
+  m_GlobalConversationStoreReadOnly = !globalError.isEmpty();
+  m_CaptureConversationStoreReadOnly = !captureError.isEmpty();
   m_LoadingConversations = false;
-  if((repairedConnectionSelections || removedDeletedConversations) && !m_ConversationStoreReadOnly)
+  if(repairedConnectionSelections || removedDeletedConversations)
     saveConversations();
   refreshConversationList();
   renderConversation();
-  if(!storeError.isEmpty())
+  if(!globalError.isEmpty())
+    appendSystem(tr("The global conversation history could not be loaded: %1 "
+                    "Nothing will be written to it in this session. Reopen Bread AI to try again.")
+                     .arg(globalError),
+                 true);
+  if(!captureError.isEmpty())
     appendSystem(tr("The conversation history for this capture could not be loaded: %1 "
                     "Nothing will be written to it in this session, so the stored history "
                     "is not lost; reopen the capture to try again.")
-                     .arg(storeError),
+                     .arg(captureError),
                  true);
 }
 
@@ -8400,23 +8366,26 @@ void AIAssistant::saveConversations()
     }
   } saveTimer{saveClock};
 
-  // A conversation started before any capture was loaded still belongs to the operator and is
-  // written to the global store, so this no longer requires a capture path.
-  if(m_LoadingConversations)
-    return;
-  // Never overwrite a store this session could not read (see loadConversations).
-  if(m_ConversationStoreReadOnly)
+  if(m_LoadingConversations || m_Conversations.isEmpty())
     return;
   // An explicit durability snapshot already includes every pending coalesced mutation. Cancel its
   // trailing timer so Send, terminal, capture-switch and Shutdown paths never encode the same full
   // document again 500 ms later.
   if(m_ConversationSaveTimer && m_ConversationSaveTimer->isActive())
     m_ConversationSaveTimer->stop();
+  if(!m_GlobalConversationStoreReadOnly)
+    saveConversationScope(QString());
+  if(!m_CaptureConversationPath.isEmpty() && !m_CaptureConversationStoreReadOnly)
+    saveConversationScope(m_CaptureConversationPath);
+  m_LastConversationSaveMs = QDateTime::currentMSecsSinceEpoch();
+}
+
+void AIAssistant::saveConversationScope(const QString &capturePath)
+{
   // Keep a conservative byte margin for UTF-8 conversion, JSON structure and escaping.
   int remainingChars = AIConversationStore::MaximumPayloadBytes / 4 - 8192;
   QJsonObject root;
   root[lit("schema")] = lit("replaylab-ai-conversations/v5");    // i18n-ignore: conversation store field/schema ID
-  root[lit("activeConversationId")] = m_ActiveConversationId;
   root[lit("savedUnixMs")] = QString::number(QDateTime::currentMSecsSinceEpoch());
   // Pending prompts have not entered the transcript yet. Give them priority over historical rows
   // in each bounded snapshot; the application-owned writer commits the snapshot asynchronously.
@@ -8426,7 +8395,8 @@ void AIAssistant::saveConversations()
   for(int i = pendingFirst; i < m_ChatQueue.size(); ++i)
   {
     const PendingChat &request = m_ChatQueue[i];
-    if(safeTaskId(request.taskId) && conversation(request.conversationId) &&
+    const ConversationThread *thread = conversation(request.conversationId);
+    if(safeTaskId(request.taskId) && thread && thread->captureKey == capturePath &&
        (!request.prompt.trimmed().isEmpty() || !request.attachments.isEmpty()))
       persistedQueue.push_back(&request);
   }
@@ -8484,7 +8454,8 @@ void AIAssistant::saveConversations()
   QVector<const ConversationThread *> orderedThreads;
   orderedThreads.reserve(m_Conversations.size());
   for(const ConversationThread &thread : m_Conversations)
-    orderedThreads.push_back(&thread);
+    if(thread.captureKey == capturePath)
+      orderedThreads.push_back(&thread);
   std::stable_sort(
       orderedThreads.begin(), orderedThreads.end(),
       [this, &liveConversationIds](const ConversationThread *a,
@@ -8503,46 +8474,15 @@ void AIAssistant::saveConversations()
           return a->updatedMs > b->updatedMs;
         return a->createdMs > b->createdMs;
       });
-  const int threadCount = qMin(MaxConversationThreads, orderedThreads.size());
-  // Preserve thread identities even when only the newest messages fit. The store merges older
-  // messages by identity; an omitted thread would instead be treated as an explicit deletion.
-  for(int i = 0; i < threadCount; ++i)
-    threads.push_back(conversationToJSON(*orderedThreads[i], &remainingChars));
+  // Preserve every thread identity even when only the newest messages fit. Omitting a row
+  // would count as a deletion when the writer merges this snapshot with disk.
+  for(const ConversationThread *thread : orderedThreads)
+    threads.push_back(conversationToJSON(*thread, &remainingChars));
   root[lit("conversations")] = threads;
-  // The QObject-owned model is read and bounded only on the GUI thread. The implicitly shared,
-  // immutable document then outlives this panel in a serialized low-priority writer, which
-  // performs compact JSON generation, base64, QSaveFile I/O and commit without blocking ordinary
-  // qrenderdoc interaction.
-  // Split the snapshot by ownership: global threads go to the global store and capture threads to
-  // the capture store, so opening a different capture never rewrites somebody else's history.
-  {
-    const QString currentCapture = AIConversationStore::NormalizedCapturePath(m_CaptureConversationPath);
-    QJsonArray globalRows;
-    QJsonArray captureRows;
-    const QJsonArray allRows = root.value(lit("conversations")).toArray();
-    for(const QJsonValue &row : allRows)
-    {
-      if(!row.isObject())
-        continue;
-      // i18n-ignore: persisted conversation store field name.
-      const QString key = row.toObject().value(lit("captureKey")).toString();
-      if(key.isEmpty())
-        globalRows.push_back(row);
-      else
-        captureRows.push_back(row);
-    }
-    QJsonObject globalRoot = root;
-    globalRoot[lit("conversations")] = globalRows;
-    globalRoot[lit("activeConversationId")] =
-        globalRows.isEmpty() ? QString() : m_ActiveConversationId;
-    queueConversationDocumentSave(AIConversationStore::GlobalStoragePath(),
-                                  QJsonDocument(globalRoot));
-    QJsonObject captureRoot = root;
-    captureRoot[lit("conversations")] = captureRows;
-    if(!currentCapture.isEmpty())
-      queueConversationDocumentSave(m_CaptureConversationPath, QJsonDocument(captureRoot));
-  }
-  m_LastConversationSaveMs = QDateTime::currentMSecsSinceEpoch();
+  // i18n-ignore: Persisted conversation selection field.
+  root[lit("activeConversationId")] = orderedThreads.isEmpty() ? QString() : orderedThreads.front()->id;
+  // The immutable document outlives this panel and is committed by the low-priority writer.
+  queueConversationDocumentSave(capturePath, QJsonDocument(root));
 }
 
 void AIAssistant::scheduleConversationSave()
@@ -8879,8 +8819,8 @@ void AIAssistant::configureProcess(QProcess *process, const QString &credentialP
   // the QProcess boundary. Non-Python Codex commands safely ignore these.
   // Conversation-scoped boost flag. AgentHost reads it when composing the system prompt, so
   // turning the composer toggle off restores the stock behavior for that conversation only.
-  // i18n-ignore: Fixed process-environment protocol key; never shown to users.
   // Always explicit: the conversation owns the decision now that the global switch is gone.
+  // i18n-ignore: Fixed process-environment protocol key; never shown to users.
   environment.insert(lit("BREAD_BOOST_PROMPT"),
                      m_BoostForNextProcess ? lit("1") : lit("0"));
   qWarning().noquote() << QStringLiteral("bread-boost: env BREAD_BOOST_PROMPT=%1")
@@ -15946,6 +15886,9 @@ void AIAssistant::RebindCaptureFile(const QString &capturePath)
   // under the new RDC key. Future mutations use only the new path.
   saveConversations();
   m_CaptureConversationPath = capturePath;
+  for(ConversationThread &thread : m_Conversations)
+    if(!thread.captureKey.isEmpty())
+      thread.captureKey = capturePath;
   saveConversations();
 }
 
@@ -16842,9 +16785,7 @@ void AIAssistant::OnCaptureLoaded()
   // A scratch/general-chat turn must never leak into a newly opened capture's conversation
   // namespace. Stop it, discard its queue, then hydrate this RDC's app-local history.
   clearCaptureTasks();
-  const rdcstr captureFilename = m_Ctx.GetCaptureFilename();
-  m_CaptureConversationPath =
-      QString::fromUtf8(captureFilename.c_str(), int(captureFilename.size()));
+  m_CaptureConversationPath = loadedPath;
   updateCaptureStatus();
   m_InstanceId.clear();
   loadConversations();
@@ -16874,7 +16815,7 @@ void AIAssistant::OnCaptureClosed()
   // capture key. Do not serialize and write the identical document a second time.
   m_CaptureConversationPath.clear();
   m_InstanceId.clear();
-  resetConversations();
+  loadConversations();
   updateCaptureStatus();
 }
 

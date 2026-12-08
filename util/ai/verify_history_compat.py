@@ -50,6 +50,18 @@ int main(int argc, char **argv) {
  require(bytes(oldPath)==oldBytes,"legacy originals unchanged");
  QByteArray second;
  require(AIConversationStore::Load(capture,&second,&error)&&second==restored,"idempotent second load");
+ const QString syntheticGlobalPath=QDir(root).filePath("ReplayLab/conversations/global.json");
+ const QByteArray global=payload(QJsonArray{row("global-message","global history")},"global");
+ require(AIConversationStore::Save(syntheticGlobalPath,global,&error),"seed old release global history");
+ const QString globalPath=AIConversationStore::StoragePathForCapture(QString());
+ require(globalPath==AIConversationStore::StoragePathForCapture(syntheticGlobalPath),
+         "global history retains the old backing file");
+ require(globalPath!=AIConversationStore::StoragePathForCapture(capture),"global and RDC files separate");
+ require(AIConversationStore::Load(QString(),&second,&error)&&error.isEmpty()&&second==global,
+         "restore old release global history");
+ require(AIConversationStore::Save(QString(),global,&error),"save with no RDC path");
+ require(AIConversationStore::Load(capture,&second,&error)&&second==restored,
+         "global save does not change capture history");
  const QJsonObject merged=AIConversationMerge::merge(QJsonDocument::fromJson(payload(QJsonArray{row("two","new")})).object(),
  QJsonDocument::fromJson(payload(QJsonArray{row("one","old")})).object());
  require(merged.value("conversations").toArray()[0].toObject().value("messages").toArray().size()==2,"same thread preserves disjoint messages");
@@ -91,7 +103,7 @@ int main(int argc, char **argv) {
  QProcess child;ConfigureBackgroundProcess(&child);child.start(app.applicationFilePath(),QStringList{"--child"});
  require(child.waitForFinished(5000),"background process finished");
  require(child.exitCode()==0&&child.readAllStandardOutput()=="hidden","actual child has no console");
- printf("{\"ok\":true,\"checks\":[\"legacy-restore\",\"old-and-new-preserved\",\"idempotent-load\",\"same-thread-merge\",\"concurrent-thread-preservation\",\"stale-deletion-preservation\",\"isolated-profile\",\"capture-separation\",\"corrupt-preservation\",\"large-archive-and-legacy-attachments\",\"hidden-native-child\"]}");
+ printf("{\"ok\":true,\"checks\":[\"legacy-restore\",\"old-and-new-preserved\",\"idempotent-load\",\"legacy-global-history\",\"global-capture-separation\",\"same-thread-merge\",\"concurrent-thread-preservation\",\"stale-deletion-preservation\",\"isolated-profile\",\"capture-separation\",\"corrupt-preservation\",\"large-archive-and-legacy-attachments\",\"hidden-native-child\"]}");
  return 0;
 }
 '''
