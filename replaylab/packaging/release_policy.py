@@ -33,7 +33,8 @@ def validate_policy(config):
                    "checksumSuffix": ".sha256", "assetDigestAlgorithm": "sha256",
                    "expectedPackageAssets": 1, "assetState": "uploaded", "draftFirst": True,
                    "releaseNotesRequired": True, "prerelease": False, "latest": True}),
-        (workflow, {"defaultProfile": "standard", "requireExplicitSelectionForReducedProfile": True,
+        (workflow, {"defaultProfile": "standard", "limitToRequiredReleaseWork": True,
+                    "requireExplicitSelectionForReducedProfile": True,
                     "publicReleaseRequiresCleanReleaseCommitOnDefaultBranch": True,
                     "preservePublishedTagsAndAssets": True, "treatExistingApplicationAsReadOnly": True}),
     )

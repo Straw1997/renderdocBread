@@ -8,7 +8,7 @@
   "versioning": {
     "scheme": "renderdoc-extension/v1",
     "upstreamHeader": "renderdoc/api/replay/version.h",
-    "extensionRevision": 146,
+    "extensionRevision": 147,
     "revisionPolicy": "monotonic",
     "displayPrefix": "v"
   },
@@ -55,6 +55,7 @@
       "replaylab/packaging/README.md",
       "replaylab/dependencies/README.md"
     ],
+    "limitToRequiredReleaseWork": true,
     "preflight": "replaylab/packaging/release_policy.py",
     "buildEntryPoint": "replaylab/packaging/Build-BreadUltra.ps1",
     "archiveVerifier": "replaylab/packaging/verify_release_archive.py",

@@ -9,4 +9,4 @@ _normalise_proxy_environment()
 from .profiles import Profile, ProfileStore  # noqa: E402
 
 __all__ = ["Profile", "ProfileStore"]
-__version__ = "1.46.146"
+__version__ = "1.46.147"
