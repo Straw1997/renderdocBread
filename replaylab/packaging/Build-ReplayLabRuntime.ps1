@@ -716,15 +716,24 @@ try {
         -AddData @($agentData) `
         -CopyMetadata $agentCopyMetadata -SharedSupport:$PortableHosts
 
+    # Several host tools import their helper module inside the function body so the dependency
+    # stays optional at import time. PyInstaller's analysis cannot see those imports, so they
+    # are named here explicitly or the frozen host fails at call time with ModuleNotFoundError.
+    # Named with their package prefix: these are collected as part of the `src` package, and a
+    # bare module name would not resolve inside the frozen bundle.
+    $mcpHiddenImports = @("src.target_survey", "src.trace_cleanup")
+
     $freezeJobs += Invoke-PyInstallerBuild $PythonExecutable "BreadMCP" $mcpEntry $mcpRoot `
         $mcpDist $mcpBuild $mcpSpec `
         -CollectAll @("mcp") `
         -CollectSubmodules @("src", "uvicorn", "starlette") `
+        -HiddenImports $mcpHiddenImports `
         -AddData @($mcpProviderData) -SharedSupport:$PortableHosts
 
     $freezeJobs += Invoke-PyInstallerBuild $PythonExecutable "ReplayLabInternal" $internalEntry $mcpRoot `
         $internalDist $internalBuild $internalSpec `
         -CollectSubmodules @("src", "uvicorn", "starlette") `
+        -HiddenImports $mcpHiddenImports `
         -AddData @($mcpProviderData) -SharedSupport:$PortableHosts
 
     $freezeJobs | Wait-Job | Out-Null

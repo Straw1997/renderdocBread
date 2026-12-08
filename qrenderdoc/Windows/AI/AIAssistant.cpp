@@ -203,7 +203,11 @@ const qint64 MaxEventDrainBytes = 16 * 1024 * 1024;
 const int MaxAnswerBytes = 2 * 1024 * 1024;
 // Live raw reasoning shown inside the conversation's activity group; the Agent monitor keeps the
 // complete stream.
-const int MaxLiveReasoningChars = 256 * 1024;
+// Live reasoning is shown in full and never truncated mid-thought: a long investigation produces
+// megabytes of it, and clipping it leaves the operator unable to follow what the run was doing.
+// The guard below only exists to keep a runaway stream from exhausting memory; it is far above
+// any realistic transcript, so in practice reasoning is unbounded.
+const int MaxLiveReasoningChars = 256 * 1024 * 1024;
 const int MaxProcessOutputBytes = 8 * 1024 * 1024;
 const int MaxPromptBytes = 16 * 1024 * 1024;
 const int MaxContextSnapshotBytes = 512 * 1024;
@@ -6624,8 +6628,12 @@ void AIAssistant::addTaskActivity(const QString &taskId, const QString &kind,
   activity.id = activityId.left(MaxActivityIdChars);
   activity.kind = kind;
   activity.title = title;
-  activity.detail = detail.size() > MaxActivityDetailChars
-                        ? detail.left(MaxActivityDetailChars) + QStringLiteral("\u2026")
+  // Streaming text (reasoning, live narration) is the operator's view into a long run, so it is
+  // bounded by the live-text budget rather than the compact one used for tool results.
+  const int detailLimit =
+      isLiveTextActivityKind(kind) ? MaxLiveReasoningChars : MaxActivityDetailChars;
+  activity.detail = detail.size() > detailLimit
+                        ? detail.left(detailLimit) + QStringLiteral("\u2026")
                         : detail;
   activity.timestampMs = eventTimestampMs;
   // An error flag also marks attention/approval states, which can still be live. Only
@@ -8392,7 +8400,9 @@ void AIAssistant::saveConversations()
     }
   } saveTimer{saveClock};
 
-  if(m_LoadingConversations || m_CaptureConversationPath.isEmpty())
+  // A conversation started before any capture was loaded still belongs to the operator and is
+  // written to the global store, so this no longer requires a capture path.
+  if(m_LoadingConversations)
     return;
   // Never overwrite a store this session could not read (see loadConversations).
   if(m_ConversationStoreReadOnly)
@@ -8537,8 +8547,7 @@ void AIAssistant::saveConversations()
 
 void AIAssistant::scheduleConversationSave()
 {
-  if(!m_LoadingConversations && !m_CaptureConversationPath.isEmpty() &&
-     m_ConversationSaveTimer)
+  if(!m_LoadingConversations && m_ConversationSaveTimer)
   {
     // Ordinary UI and streaming mutations are a pure trailing-edge debounce. Explicit durability
     // boundaries snapshot saveConversations() once and cancel this pending timer there.

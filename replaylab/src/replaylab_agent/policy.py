@@ -35,6 +35,10 @@ CORE_DIRECT_TOOLS: tuple[str, ...] = (
     "capture_mesh_uv_evidence",
     "run_shader_effect_experiment",
     "inspect_capture_content",
+    "survey_process_neighbourhood",
+    "inspect_connection_aftermath",
+    "web_fetch",
+    "web_search",
     "get_capture_status",
     "get_current_renderdoc_context",
     "get_replay_health",
@@ -295,6 +299,10 @@ READ_ONLY_TOOLS = frozenset(
         "get_draw_calls",
         "get_frame_summary",
     "inspect_capture_content",
+    "web_search",
+    "survey_process_neighbourhood",
+    "inspect_connection_aftermath",
+    "web_fetch",
         "get_draw_call_details",
         "get_pipeline_state",
         "get_bound_textures",
@@ -417,7 +425,9 @@ EFFECTFUL_TOOLS = frozenset(
         # rename (it reaches rows this shader never reads) and narrower in effect
         # (nothing about the shader or its reflection changes).
         "publish_cbuffer_aliases",
-        "restructure_shader_workspace_source",
+        # Removes leftover modules, markers and cached builds from disk.
+        "clear_connection_traces",
+                "restructure_shader_workspace_source",
         "finish_shader_workspace_organization",
         "diagnose_shader_organization_candidate",
         "record_shader_organization_review",

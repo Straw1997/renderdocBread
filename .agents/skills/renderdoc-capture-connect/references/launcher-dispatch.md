@@ -62,6 +62,66 @@ argument list it was started with.
 **e) The protocol handler.** Many launchers register a URL scheme in the registry under
 `HKCU\Software\Classes`; invoking it is a single non-interactive call.
 
+
+## What a shell-based storefront looks like from outside
+
+Storefront clients spawn a short chain rather than the game directly. Knowing the shape saves a
+lot of probing, and the shapes below recur across vendors.
+
+### The chain, not the binary
+
+A three-stage chain is common: the storefront client starts a routing helper, the helper starts a
+per-title helper, and the title itself is the third process. Matching only the title's executable
+name shows nothing until the last stage, which reads as "it did not start".
+
+```
+survey_process_neighbourhood(<title fragment>)
+```
+
+`chain` shows the ancestry of whatever matched, so a title that failed to launch still reveals the
+helper that was supposed to launch it. Match the helper's name too and the picture completes.
+
+The practical consequence: the helper is usually still alive after a failed start, and its window
+is where the start control lives. It is also the process that holds the session the title wants,
+which is why a direct start gets refused.
+
+### Registered URI forms
+
+Storefronts commonly register a scheme and an action format, something like
+`scheme://action=<Action>&item=<id>`. The strings inside the client binary give the exact spelling:
+
+```
+<client>.exe | strings | Select-String '://|action=|--[a-z]+=%'
+```
+
+Two limits are worth knowing before spending time on this route:
+
+- an already-running client may treat the URI as "show the page" and drop the arguments, because
+  the instance was started with a different entry parameter
+- the URI usually opens the title's page in the client rather than starting the title
+
+So a URI is a way to reach the start control, not a way to skip it. When it does not start
+anything, that is the expected behaviour, not a failure to debug.
+
+### The start control is a button
+
+When the client's own page holds the start control, the command line only exists after a click.
+The sequence that works: click, then read the command line the client built, then record it. See
+"Capturing the command line when a button was the only way" below. One click, recorded once, and
+the next session needs no click at all.
+
+### Creation is visible before the first check
+
+A title that inspects itself does not do so instantly. There is an interval between process
+creation and the first check, and during that interval the process is writable. This is the whole
+reason a suspended start works: create, attach, then let it run.
+
+The interval is not advertised anywhere. `survey_process_neighbourhood` gives you the way to find
+it: a process that is alive but small and windowless has not run its startup code yet. Read it
+twice a few seconds apart. If it grew, the check has probably run; if it did not, the window is
+still open. Treat the interval as something to measure on the machine in front of you, not as a
+fixed number.
+
 ## Known launcher families
 
 | Launcher | Where the start data lives | Non-interactive start |

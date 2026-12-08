@@ -14,8 +14,31 @@ Read a reference file only when the current step names it.
 
 ## Before the first attempt
 
-Three questions to answer before touching the target. None of them has a fixed answer — they are
-things to establish from evidence, because the answer differs per title and per machine.
+Start by reading the machine, not by trying something. One call answers most of what the first
+half-dozen attempts would otherwise teach you the hard way:
+
+```
+survey_process_neighbourhood(name_fragments)
+```
+
+Run it whenever the target is running, and again a few seconds later. What it returns decides the
+shape of the plan:
+
+- a launcher or wrapper in `chain` means a direct start will be refused, and shows which parent
+  supplies the session the title wants
+- `deviceCandidates` names the process that holds the graphics libraries, which is often not the
+  one with a window
+- `moduleHighlights` appearing at all means the process inspects itself, so there is a window
+  between creation and the first check
+- `smallFootprints` entries that do not grow across two reads are suspended starts
+
+Form the whole plan before executing it: which start method, which process to attach to, which
+route, and what evidence will show it worked. Working one guess at a time is what turns a
+five-minute task into an hour. When a step blocks, go back to this snapshot and change axis — do
+not keep varying one parameter.
+
+Three further questions to answer before touching the target. None of them has a fixed answer —
+they are things to establish from evidence, because the answer differs per title and per machine.
 
 ### What has already worked here?
 
@@ -87,6 +110,7 @@ Read only the one the current step needs.
 |---|---|
 | `references/environment-blockers.md` | the title exits within seconds, or vanishes after its window appears |
 | `references/launcher-dispatch.md` | the title is not running yet, or starts and exits |
+| `references/aftermath.md` | the title started, ran briefly and exited, or a retry behaves like the first attempt |
 | `references/connection-routes.md` | a connection attempt was refused or produced no session |
 | `references/symptom-triage.md` | an attempt returned something you did not expect |
 | `references/persistence-rules.md` | you are about to retry, or about to report a step blocked |
