@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from replaylab_agent import mcp_proxy
-from replaylab_agent.agent_context import ProviderContext
+from replaylab_agent.agent_context import ProviderContext, child_tool_grant
 from replaylab_agent.agent_protocol import CHILD_EFFECTS
 from replaylab_agent.errors import ConfigurationError, PolicyError
 from replaylab_agent.native_mcp import build_native_mcp_route
@@ -226,6 +226,19 @@ def test_host_only_operations_have_no_agent_effect_or_grant() -> None:
         assert not tool_admissible_at_effect_ceiling(name, CHILD_EFFECTS)
         with pytest.raises(PolicyError, match="outside the Agent task catalog"):
             tool_call_effects(name, {})
+
+
+def test_connection_cleanup_stays_outside_agent_grants() -> None:
+    cleanup = "clear_connection_traces"
+    inspect = "inspect_connection_aftermath"
+    assert cleanup in NON_AGENT_HOST_TOOLS
+    assert cleanup not in child_tool_grant(CHILD_EFFECTS)
+    assert inspect in child_tool_grant(())
+    granted, diagnostics = mcp_proxy._compatible_host_grant(
+        (inspect, cleanup), frozenset({inspect, cleanup})
+    )
+    assert granted == {inspect}
+    assert diagnostics == ({"name": cleanup, "reason": "outside-agent-task-catalog"},)
 
 
 @pytest.mark.asyncio

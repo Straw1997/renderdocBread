@@ -926,17 +926,15 @@ def test_chat_context_freeze_is_serial_async_and_file_polled() -> None:
     assert "AbandonCurrentContextFreezeJSON(" not in poll
     assert "BlockInvoke" not in poll
     assert "processEvents" not in source
-    assert "m_ChatContextFreezeTimedOut = true;" in poll
-    assert "keep polling its terminal file as a drain barrier" in poll
 
-    # Timeout and a later terminal envelope can both reach the failure helper.
-    # Only the first call removes the matching queued task; a later call returns
-    # before appendSystem, so one failed freeze produces one transcript error.
-    empty_guard = fail.index("if(conversationId.isEmpty())")
-    append = fail.index("appendSystem(diagnostic, true, conversationId);")
-    assert empty_guard < append
-    assert "return;" in fail[empty_guard:append]
-    assert fail.count("appendSystem(") == 1
+    # Release only the request on timeout. The native queue test exercises
+    # the one-time notification, continued dispatch and late terminal file.
+    timeout = poll[poll.index("m_ChatContextFreezeTimedOut = true;"):]
+    assert "failQueuedChatContextFreeze(" in timeout
+    assert "m_ChatContextFreezeJobId.clear()" not in timeout + fail
+    assert "m_ChatQueue.remove" not in fail
+    assert "contextFreezeRequired = false" in fail
+    assert "startNextChat();" in fail
 
     # Editing replaces only the local version and waits for any obsolete active job to drain.
     assert "currentContextSnapshot.clear();" in edit

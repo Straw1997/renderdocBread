@@ -22,7 +22,11 @@ AGENT_LOCAL_TOOLS = frozenset(
 
 # These existing Host registrations are outside the task Agent's catalog.
 # Listing them here accounts for the complete Host manifest without granting them.
-NON_AGENT_HOST_TOOLS = frozenset({"diagnose_injection_failure"})
+NON_AGENT_HOST_TOOLS = frozenset({
+    "diagnose_injection_failure",
+    # Cleanup can delete captures and saved profiles outside the task workspace.
+    "clear_connection_traces",
+})
 
 # These are the small, typed first-party surface shown directly to an Agent.
 # The Host may retain other operations for existing UI/project integrations;
@@ -425,9 +429,7 @@ EFFECTFUL_TOOLS = frozenset(
         # rename (it reaches rows this shader never reads) and narrower in effect
         # (nothing about the shader or its reflection changes).
         "publish_cbuffer_aliases",
-        # Removes leftover modules, markers and cached builds from disk.
-        "clear_connection_traces",
-                "restructure_shader_workspace_source",
+        "restructure_shader_workspace_source",
         "finish_shader_workspace_organization",
         "diagnose_shader_organization_candidate",
         "record_shader_organization_review",

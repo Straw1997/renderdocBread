@@ -1003,14 +1003,14 @@
         <location line="+1"/>
         <location line="+1981"/>
         <location line="+235"/>
-        <location line="+8364"/>
+        <location line="+8374"/>
         <location line="+725"/>
         <location line="+41"/>
         <source>New conversation</source>
         <translation>新建对话</translation>
     </message>
     <message>
-        <location line="-11340"/>
+        <location line="-11350"/>
         <source>Starting...</source>
         <translation>正在启动…</translation>
     </message>
@@ -1129,12 +1129,12 @@
     </message>
     <message>
         <location line="+311"/>
-        <location line="+8892"/>
+        <location line="+8902"/>
         <source>Running</source>
         <translation>正在运行</translation>
     </message>
     <message>
-        <location line="-8878"/>
+        <location line="-8888"/>
         <source>%1 capture action(s) running</source>
         <translation>正在运行 %1 个捕获操作</translation>
     </message>
@@ -1203,13 +1203,13 @@
         <location line="-4035"/>
         <location line="+459"/>
         <location line="+3584"/>
-        <location line="+6086"/>
+        <location line="+6096"/>
         <location line="+328"/>
         <source>This action requires an open capture.</source>
         <translation>此操作需要打开一个捕获。</translation>
     </message>
     <message>
-        <location line="-11763"/>
+        <location line="-11773"/>
         <source>Tencent CodeBuddy / Hunyuan Subscription (ACP)</source>
         <comment>provider.codebuddy-acp.title</comment>
         <translation>腾讯 CodeBuddy / 混元订阅（ACP）</translation>
@@ -2910,23 +2910,23 @@ Device code: %1</source>
     </message>
     <message>
         <location line="+4676"/>
-        <location line="+766"/>
+        <location line="+776"/>
         <source>Add or select an AI connection first.</source>
         <translation>请先添加或选择 AI 连接。</translation>
     </message>
     <message>
-        <location line="-751"/>
+        <location line="-761"/>
         <source>Host missing</source>
         <translation>找不到主机</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+2880"/>
+        <location line="+2890"/>
         <source>Chat ready</source>
         <translation>聊天就绪</translation>
     </message>
     <message>
-        <location line="-2887"/>
+        <location line="-2897"/>
         <source>Waiting for bridge</source>
         <translation>正在等待桥接</translation>
     </message>
@@ -2936,7 +2936,7 @@ Device code: %1</source>
         <translation>添加连接</translation>
     </message>
     <message>
-        <location line="+2836"/>
+        <location line="+2846"/>
         <source>Turn ended with unfinished work</source>
         <translation>本轮已结束，仍有未完成内容</translation>
     </message>
@@ -2956,7 +2956,8 @@ Device code: %1</source>
         <translation>已连接</translation>
     </message>
     <message>
-        <location line="-2464"/>
+        <location line="-2547"/>
+        <location line="+83"/>
         <location line="+157"/>
         <location line="+23"/>
         <location line="+492"/>
@@ -3008,7 +3009,7 @@ Device code: %1</source>
         <translation>捕获桥接尚未就绪。</translation>
     </message>
     <message>
-        <location line="-12165"/>
+        <location line="-12175"/>
         <source>This wizard opens `qwen` for /auth, then tests `qwen --acp`. Choose an authentication method offered by your CLI version. ACP model choices are used when exposed; otherwise use the configured default or enter an exact model.</source>
         <comment>provider.qwen-acp.note</comment>
         <translation>向导会打开 `qwen` 进行 /auth 设置，然后测试 `qwen --acp`。请选择当前 CLI 版本提供的认证方式。若 ACP 提供模型选项，可从中选择；否则请使用已配置的默认模型，或输入准确的模型标识。</translation>
@@ -3434,7 +3435,7 @@ Device code: %1</source>
         <translation>用 discover_tool_interface 探测它，用 run_asset_tool_operation 尝试各种调用。帮助输出只是线索，不是证据：只有当一次调用在上述真实文件上产出了正确结果，该操作才算数。用 record_asset_tool_operation 把每一条记录下来，给出名称、一句话描述和带类型的 inputSchema，失败的情况记为 knownFailures。做完后告诉我它能做什么、不能做什么。</translation>
     </message>
     <message>
-        <location line="+1270"/>
+        <location line="+1280"/>
         <source>Could not begin asynchronous Bread AI context freeze:</source>
         <translation>无法开始异步 Bread AI 上下文冻结：</translation>
     </message>
@@ -3727,12 +3728,12 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>[后续推理内容见智能体监视器]</translation>
     </message>
     <message>
-        <location line="-8824"/>
+        <location line="-8834"/>
         <source>The artifact no longer exists: %1</source>
         <translation>产物已不存在：%1</translation>
     </message>
     <message>
-        <location line="+8847"/>
+        <location line="+8857"/>
         <location line="+19"/>
         <source>Tool: %1</source>
         <translation>工具：%1</translation>
@@ -3810,7 +3811,7 @@ Additional direction from the user (re-plan and continue from the preserved cont
         <translation>已取消</translation>
     </message>
     <message>
-        <location line="-4625"/>
+        <location line="-4635"/>
         <source>New...</source>
         <translation>新建...</translation>
     </message>

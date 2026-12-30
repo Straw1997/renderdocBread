@@ -14209,7 +14209,7 @@ QString AIAssistant::conversationPrompt(const QString &prompt, const QString &co
 
 void AIAssistant::advanceChatContextFreeze()
 {
-  if(m_ShuttingDown || !m_ChatContextFreezeJobId.isEmpty())
+  if(m_ShuttingDown || (!m_ChatContextFreezeJobId.isEmpty() && !m_ChatContextFreezeTimedOut))
   {
     updateChatContextFreezeTimer();
     return;
@@ -14235,6 +14235,16 @@ void AIAssistant::advanceChatContextFreeze()
   // Copy every identity before entering the embedded integration. Do not retain a QVector
   // reference, ConversationThread pointer, or message pointer across that boundary.
   const PendingChat pending = m_ChatQueue[pendingIndex];
+  // The old callback may still own the GIL, or its terminal file may never arrive.
+  // Keep polling it, but let subsequent turns proceed without a snapshot until it drains.
+  if(m_ChatContextFreezeTimedOut)
+  {
+    failQueuedChatContextFreeze(
+        pending.taskId, pending.contextFreezeJobId,
+        tr("The current RenderDoc state could not be frozen for this AI request."));
+    return;
+  }
+
   QString currentInstance;
   QString currentSession;
   const bool captureLoaded = m_Ctx.IsCaptureLoaded();
@@ -14495,9 +14505,9 @@ void AIAssistant::pollChatContextFreeze()
     failQueuedChatContextFreeze(
         activeTaskId, activeJobId,
         tr("The current RenderDoc state could not be frozen for this AI request."));
-    // Release the global barrier as well: failQueuedChatContextFreeze now lets the turn run
-    // without a snapshot, and advanceChatContextFreeze returns early while this id is set.
-    m_ChatContextFreezeJobId.clear();
+    // An edit or removal may already have detached the original turn. Give the
+    // remaining queue a chance to progress even when the failure helper did nothing.
+    QTimer::singleShot(0, this, [this]() { advanceChatContextFreeze(); });
     // i18n-ignore: developer diagnostic written only to the debug log.
     qWarning() << QCoreApplication::translate("AIAssistant", "Timed out waiting for asynchronous Bread AI context freeze") << activeJobId;
   }
