@@ -152,6 +152,27 @@ def test_openai_explicit_reasoning_effort_reaches_request_without_rewriting_lega
         asyncio.run(model.root_async_client.close())
 
 
+@pytest.mark.parametrize("name,options,effort,expected", [
+    ("gpt-5.4", {}, "", {"summary": "detailed"}),
+    ("openai/o3-mini", {}, "", {"summary": "detailed"}),
+    ("deployment-alias", {}, "", None),
+    ("gpt-4.1", {}, "", None),
+    ("gpt-4o", {}, "", None),
+    ("deepseek-flash", {"stream_thinking": False}, "", None),
+    ("deepseek-flash", {"thinking_budget_tokens": 0}, "", None),
+    ("gpt-5.4", {}, "none", {"effort": "none"}),
+    ("gpt-5.4", {"stream_thinking": False}, "high", {"effort": "high"}),
+    ("deployment-alias", {"stream_thinking": True}, "", {"summary": "detailed"}),
+])
+def test_responses_summary_respects_model_and_explicit_options(name, options, effort, expected):
+    profile = Profile("test", "openai", name, options=options)
+    with mock.patch.object(reasoning_shim, "install_reasoning_shim", return_value=dict):
+        kwargs = langchain_models.build_chat_model(
+            profile, environ={profile.key_env: "synthetic-key"}, reasoning_effort=effort
+        )
+    assert kwargs.get("reasoning") == expected
+
+
 @pytest.mark.parametrize(("surface", "token_field"), [
     ("chat", "max_completion_tokens"),
     ("responses", "max_output_tokens"),
@@ -280,6 +301,70 @@ async def test_chat_preserves_provider_reasoning_separately_from_answer(monkeypa
         answer = await model.ainvoke("fixture request")
         assert answer.content == "done"
         assert answer.additional_kwargs["reasoning_content"] == "fixture metadata"
+    finally:
+        model.root_client.close()
+        await model.root_async_client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("surface", ["responses", "chat"])
+async def test_bound_tool_stream_preserves_provider_progress(monkeypatch, surface):
+    async def handler(request):
+        body = json.loads(request.content)
+        assert body["stream"] and body["tools"]
+        if surface == "responses":
+            assert body["reasoning"] == {"summary": "detailed"}
+            event = {"type": "response.reasoning_summary_text.delta", "item_id": "rs_test",
+                     "output_index": 0, "summary_index": 0, "sequence_number": 1, "delta": "progress"}
+        else:
+            assert "reasoning" not in body
+            event = {"id": "fixture", "object": "chat.completion.chunk", "created": 0,
+                     "model": body["model"], "choices": [{"index": 0, "finish_reason": None,
+                     "delta": {"role": "assistant", "reasoning_content": "progress"}}]}
+        return httpx.Response(200, headers={"content-type": "text/event-stream"},
+                              content=f"data: {json.dumps(event)}\n\ndata: [DONE]\n\n")
+
+    profile = Profile("test", "openai", "deepseek-flash", base_url="https://gateway.invalid/v1",
+                      options={"api": surface})
+    model = _transport_model(monkeypatch, handler, profile=profile)
+    try:
+        bound = model.bind_tools([{"type": "function", "function": {
+            "name": "inspect", "description": "Inspect", "parameters": {"type": "object"},
+        }}])
+        chunks = [chunk async for chunk in bound.astream("fixture request")]
+        if surface == "responses":
+            assert chunks[0].content[0]["summary"][0]["text"] == "progress"
+        else:
+            assert chunks[0].additional_kwargs["reasoning_content"] == "progress"
+    finally:
+        model.root_client.close()
+        await model.root_async_client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("param", ["reasoning.summary", "reasoning"])
+@pytest.mark.parametrize("effort", ["high", ""])
+async def test_rejected_summary_is_omitted_on_retry_and_later_turns(monkeypatch, param, effort):
+    requests = []
+
+    async def handler(request):
+        requests.append(json.loads(request.content).get("reasoning"))
+        if len(requests) == 1:
+            return httpx.Response(400, json={"error": {
+                "code": "unsupported_parameter", "param": param, "message": f"Unsupported parameter: {param}",
+            }})
+        return httpx.Response(200, json={"id": "resp-test", "object": "response", "created_at": 1,
+            "model": "gpt-5.4", "status": "completed", "output": [{"id": "msg-test", "type": "message",
+            "role": "assistant", "status": "completed",
+            "content": [{"type": "output_text", "text": "done", "annotations": []}]}]})
+
+    model = _transport_model(monkeypatch, handler, profile=Profile("test", "openai", "gpt-5.4"),
+                             reasoning_effort=effort)
+    try:
+        for _ in range(2):
+            assert (await model.ainvoke("fixture request")).text == "done"
+        retained = {"effort": effort} if effort else None
+        assert requests == [dict(retained or {}, summary="detailed"), retained, retained]
     finally:
         model.root_client.close()
         await model.root_async_client.close()

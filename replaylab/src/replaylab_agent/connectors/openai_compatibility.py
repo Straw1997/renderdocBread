@@ -85,8 +85,18 @@ def _repair(error, config, rejected, attempted):
     if (code in {"model_not_found", "model_not_available", "invalid_api_key", "insufficient_quota"} or param == "model"
             or "model" in message and any(term in message for term in ("not found", "does not exist", "not available"))):
         return None
-    if param in _OPTIONAL and ("unsupported" in code or "unsupported" in message
-                               or "unknown parameter" in message or "unrecognized" in message):
+    unsupported = "unsupported" in code or any(
+        term in message for term in ("unsupported", "not supported", "unknown parameter", "unrecognized")
+    )
+    if unsupported and param in {"reasoning", "reasoning.summary"}:
+        # Some gateways name the entire object even when only summaries are
+        # unsupported. Retry with the selected effort before giving up on it.
+        reasoning = dict(config.get("reasoning") or {})
+        if reasoning.pop("summary", None) is not None:
+            if reasoning:
+                return dict(config, reasoning=reasoning), rejected | {"reasoning.summary"}
+            param = "reasoning"
+    if unsupported and param in _OPTIONAL:
         updated = dict(config)
         updated.pop(param, None)
         return updated, rejected | {param}

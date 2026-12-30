@@ -177,6 +177,17 @@ class Msg:
         self.additional_kwargs = extra
 
 
+@pytest.mark.parametrize("block,expected,channel", [
+    ({"type": "reasoning", "content": [{"text": "abc"}, {"text": "def"}]}, "abcdef", "raw"),
+    ({"type": "reasoning_content", "reasoning_content": "delta"}, "delta", "raw"),
+    ({"type": "reasoning", "reasoning": {"summary": [{"text": "note"}]}}, "note", "summary"),
+    ({"type": "reasoning", "reasoning": {"encrypted_content": "opaque"}}, "", "raw"),
+])
+def test_reasoning_carriers_do_not_leak_into_answers(block, expected, channel):
+    chunk = Msg([block, {"type": "text", "text": "answer"}], text="unrelated metadata")
+    assert deep_engine._chunk_parts(chunk) == ("answer", expected, channel)
+
+
 class FakeDeepagents:
     """Record create_deep_agent inputs and replay one scripted event stream."""
 
@@ -674,6 +685,50 @@ class DeepEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("tool-started", kinds)
         self.assertIn("tool-completed", kinds)
 
+    async def test_main_progress_preserves_rounds_and_parallel_tools(self) -> None:
+        summary = {"type": "reasoning", "index": 0,
+                   "summary": [{"index": 0, "type": "summary_text", "text": "First"}]}
+        nested = {"type": "reasoning", "reasoning": {"summary": [{"text": " step"}]}}
+
+        async def script(_record):
+            return [
+                ev("on_chat_model_start", "m", "a"),
+                ev("on_chat_model_stream", "m", "a", data={"chunk": Msg([summary], reasoning=summary)}),
+                ev("on_chat_model_stream", "m", "a", data={"chunk": Msg([nested])}),
+                ev("on_chat_model_stream", "m", "a", data={"chunk": Msg("Checking.")}),
+                ev("on_chat_model_end", "m", "a", data={"output": Msg("Checking.", tool_calls=[{}])}),
+                ev("on_tool_start", "inspect_event", "one", data={"input": {"event_id": 42}}),
+                ev("on_tool_start", "inspect_shader", "two"),
+                ev("on_tool_error", "inspect_shader", "two", data={"error": "Failed to inspect"}),
+                ev("on_tool_end", "inspect_event", "one", data={"output": Msg("ok")}),
+                ev("on_chat_model_start", "m", "b"),
+                ev("on_chat_model_stream", "m", "b", data={"chunk": Msg("Done", reasoning_content="Second")}),
+                ev("on_chat_model_end", "m", "b", data={"output": Msg("Done")}),
+            ]
+
+        engine, _ = self._engine(script)
+        result = await engine.run(self._request("Inspect", task_id="t-progress"))
+        self.assertEqual(result.text, "Done")
+        events = self._log("t-progress")
+        reasoning = [e for e in events if e["kind"] == "reasoning-delta"]
+        self.assertEqual([(e["text"], e["data"]["lifecycle"], e["data"]["channel"]) for e in reasoning], [
+            ("First", "started", "summary"), (" step", "updated", "summary"), ("", "completed", "summary"),
+            ("Second", "started", "raw"), ("", "completed", "raw"),
+        ])
+        ids = [e["data"]["itemId"] for e in reasoning]
+        self.assertEqual(ids, [ids[0]] * 3 + [ids[3]] * 2)
+        self.assertNotEqual(ids[0], ids[3])
+        commentary = [e for e in events if e["kind"] == "agent-message-delta"]
+        self.assertEqual([(e["text"], e["data"]["phase"]) for e in commentary], [("Checking.", "commentary")])
+        provider = [e for e in events if e["kind"] == "message-delta" and e["data"]["stream"] == "provider"]
+        self.assertEqual([(e["text"], e["data"]["reset"]) for e in provider], [
+            ("Checking.", False), ("", True), ("Done", False)])
+        tools = [e for e in events if e["kind"].startswith("tool-")]
+        self.assertEqual([e["data"]["activityId"] for e in tools], ["main:one", "main:two", "main:two", "main:one"])
+        self.assertEqual([e["data"]["status"] for e in tools[2:]], ["failed", "completed"])
+        self.assertLess(events.index(commentary[0]), events.index(tools[0]))
+        self.assertLess(events.index(reasoning[-1]), events.index(provider[-1]))
+
     async def test_progress_before_last_tool_is_not_a_final_answer(self) -> None:
         async def script(_record: dict[str, Any]) -> list[dict[str, Any]]:
             return [
@@ -689,6 +744,51 @@ class DeepEngineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.terminal_status, "partial")
         self.assertEqual(result.text, "The main Agent returned no text answer.")
         self.assertTrue(any(event["text"] == "I will inspect it." for event in self._log("t-no-final-answer")))
+
+    async def test_explicitly_disabled_reasoning_and_tool_error_status(self) -> None:
+        error = Msg("Insufficient arguments")
+        error.status = "error"
+
+        async def script(_record):
+            return [
+                ev("on_chat_model_stream", "m", "a", data={"chunk": Msg("", reasoning_content="hidden")}),
+                ev("on_tool_start", "inspect_event", "tool", data={"input": {"event_id": 42}}),
+                ev("on_tool_end", "inspect_event", "tool", data={"output": error}),
+                ev("on_chat_model_end", "m", "b", data={"output": Msg("Recovered")}),
+            ]
+        engine, _ = self._engine(script)
+        request = self._request("Inspect", task_id="t-disabled")
+        request.profile.options["stream_thinking"] = False
+        result = await engine.run(request)
+        self.assertEqual(result.text, "Recovered")
+        events = self._log(request.task_id)
+        self.assertFalse(any(e["kind"] == "reasoning-delta" for e in events))
+        tool = next(e for e in events if e["kind"] == "tool-completed")
+        self.assertEqual(tool["data"]["status"], "failed")
+
+    async def test_cancel_closes_main_progress_and_nested_tool_with_original_name(self) -> None:
+        class Cancelled:
+            async def astream_events(self, *args, **kwargs):
+                yield ev("on_tool_start", "invoke_bread_tool", "t", data={
+                    "input": {"name": "inspect_event", "arguments": {"event_id": 42}}})
+                yield ev("on_chat_model_stream", "m", "r", data={"chunk": Msg("", reasoning_content="note")})
+                raise asyncio.CancelledError()
+
+        engine, _ = self._engine(None)
+        request = self._request("Inspect", task_id="t-cancel")
+        writer = deep_engine.TaskEventWriter(self.events_root, request.task_id)
+        reporter = deep_engine.ProgressReporter(writer, profile_id="m", backend="openai")
+        run = deep_engine._DeepRun(engine, request, reporter, event_root=self.events_root)
+        run.renderdoc_tool_map["inspect_event"] = object()
+        with self.assertRaises(asyncio.CancelledError):
+            await run._main_turn(Cancelled(), "Inspect")
+        events = self._log(request.task_id)
+        tools = [e for e in events if e["kind"].startswith("tool-")]
+        self.assertEqual([e["tool"] for e in tools], ["inspect_event", "inspect_event"])
+        self.assertEqual(tools[0]["data"]["argumentNames"], ["event_id"])
+        self.assertEqual(tools[1]["data"]["lifecycle"], "cancelled")
+        self.assertEqual([e["data"]["lifecycle"] for e in events if e["kind"] == "reasoning-delta"],
+                         ["started", "cancelled"])
 
     async def test_compaction_text_does_not_leak_or_replace_main_and_child_answers(self) -> None:
         async def script(_record: dict[str, Any]) -> list[dict[str, Any]]:

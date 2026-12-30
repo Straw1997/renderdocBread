@@ -990,10 +990,11 @@ def test_local_intent_tools_are_never_part_of_the_host_effect_manifest() -> None
 
 
 @pytest.mark.asyncio
-async def test_frame_flow_retry_limit_is_released_by_valid_preflight(tmp_path):
+@pytest.mark.parametrize("emit_progress", [True, False], ids=["native", "deepagents"])
+async def test_frame_flow_retry_limit_is_released_by_valid_preflight(tmp_path, emit_progress):
     from types import SimpleNamespace
+    from replaylab_agent.agent_report import TASK_EVENT_ROOT_ENV, TASK_ID_ENV
     from replaylab_agent.errors import PolicyError
-    from replaylab_agent.events import TaskEventWriter
     from replaylab_agent.mcp_proxy import _FrameFlowCalls
 
     class Host:
@@ -1005,8 +1006,8 @@ async def test_frame_flow_retry_limit_is_released_by_valid_preflight(tmp_path):
                            "issues": [{"path": "stages[0].category", "message": "Choose an allowed category"}]}
             return SimpleNamespace(structuredContent=payload, content=[], isError=False)
 
-    calls = _FrameFlowCalls({})
-    calls.writer = TaskEventWriter(tmp_path, "frame-flow")
+    env = {TASK_ID_ENV: "frame-flow", TASK_EVENT_ROOT_ENV: str(tmp_path)}
+    calls = _FrameFlowCalls(env, emit_progress=emit_progress)
     host = Host()
     publish = "publish_frame_render_flow"
     validate = "validate_frame_render_flow"
@@ -1020,7 +1021,11 @@ async def test_frame_flow_retry_limit_is_released_by_valid_preflight(tmp_path):
         await calls.call(host, publish, args)
     await calls.call(host, validate, {**args, "corrected": True})
     await calls.call(host, publish, args)
-    events = [json.loads(row) for row in calls.writer.path.read_text(encoding="utf-8").splitlines()]
+    path = tmp_path / "frame-flow.jsonl"
+    if not emit_progress:
+        assert not path.exists()
+        return
+    events = [json.loads(row) for row in path.read_text(encoding="utf-8").splitlines()]
     assert [event["kind"] for event in events] == ["tool-started", "tool-completed"] * 6
     assert events[1]["data"]["status"] == "failed"
     assert events[1]["data"]["publicDetail"] == "stages[0].category: Choose an allowed category"

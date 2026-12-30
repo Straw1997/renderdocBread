@@ -59,8 +59,15 @@ async def test_api_responses_stream_failure_after_tool_preserves_completed_work(
         index = len(requests)
         assert request.url.path == "/v1/responses" and requests[-1]["stream"] is True
         if index == 1:
-            events = [dict(type="response.output_item.added", output_index=0, item=function)]
-            output = [function]
+            summary = dict(type="reasoning", id="rs-1", summary=[dict(type="summary_text", text="Reviewing.")])
+            note = dict(type="message", id="msg-note", role="assistant", status="completed",
+                        content=[dict(type="output_text", text="Checking.", annotations=[])])
+            events = [dict(type="response.reasoning_summary_text.delta", item_id="rs-1", output_index=0,
+                           summary_index=0, sequence_number=1, delta="Reviewing."),
+                      dict(type="response.output_text.delta", output_index=1, content_index=0,
+                           item_id="msg-note", delta="Checking."),
+                      dict(type="response.output_item.added", output_index=2, item=function)]
+            output = [summary, note, function]
         elif index == 2:
             events = [dict(type="response.output_text.delta", output_index=0, content_index=0,
                            item_id="msg-abandoned", delta="Abandoned draft"),
@@ -103,6 +110,14 @@ async def test_api_responses_stream_failure_after_tool_preserves_completed_work(
     evidence = [item for item in requests[-1]["input"] if item.get("type") == "function_call_output"]
     assert len(evidence) == 1 and evidence[0]["call_id"] == "call-evidence"
     events = [json.loads(line) for line in (tmp_path / "events/api-sse-recovery.jsonl").read_text(encoding="utf-8").splitlines()]
+    reasoning = [e for e in events if e["kind"] == "reasoning-delta"]
+    assert [(e["data"]["channel"], e["data"]["lifecycle"], e["text"]) for e in reasoning] == [
+        ("summary", "started", "Reviewing."), ("summary", "completed", "")]
+    assert [e["text"] for e in events if e["kind"] == "agent-message-delta"] == ["Checking."]
+    calls = [e for e in events if e["kind"].startswith("tool-")]
+    assert [(e["kind"], e["tool"]) for e in calls] == [
+        ("tool-started", "inspect_event"), ("tool-completed", "inspect_event")]
+    assert calls[0]["data"]["activityId"] == calls[1]["data"]["activityId"]
     if exhausted:
         assert result.terminal_status == "failed"
         assert events[-1]["data"]["errorCode"] == "provider-quota"
@@ -177,6 +192,7 @@ async def test_real_api_shader_review_continues_checkpoint_without_replaying_too
         assert "draft recovery" in result.text
         assert list((tmp_path / "turns" / "recovered-shader-drafts").glob("*/manifest.json"))
     events = [json.loads(line) for line in (tmp_path / "events" / "api-review.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [e["text"] for e in events if e["kind"] == "agent-message-delta"] == ["Organization done."]
     terminal = [event for event in events if event["kind"] == "completed"]
     final = [event for event in events if event["kind"] == "message-delta" and event["data"].get("stream") == "final"]
     assert len(terminal) == 1 and sum(event["data"].get("reset") is True for event in final) == 1

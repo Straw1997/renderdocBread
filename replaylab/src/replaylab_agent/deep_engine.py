@@ -744,6 +744,8 @@ class _DeepRun:
         *,
         event_root: Any,
     ) -> None:
+        from .native_vendor import thinking_budget
+
         self.engine = engine
         self.catalog = engine.catalog
         self.config = engine.config
@@ -768,7 +770,11 @@ class _DeepRun:
         self._review_loop = TaskReviewLoop.for_intent(request.intent)
         self._review_decision = TaskReviewDecision()
         self._activity_calls: dict[str, tuple[str, Any]] = {}
-        self._open_main_tools: set[str] = set()
+        self._open_main_tools: dict[str, str] = {}
+        self._show_reasoning = (request.profile.options.get("stream_thinking") is not False
+                                and thinking_budget(request.profile) > 0)
+        self._reasoning_seq = 0
+        self._open_reasoning: dict[str, tuple[str, str]] = {}
         self._checkpointer: Any = None
         self._input_archive: TaskInputArchive | None = None
         self._context_model: Any = None
@@ -1572,6 +1578,7 @@ class _DeepRun:
 
         heartbeat = asyncio.create_task(self._heartbeat())
         output_loop = OutputContinuationLoop(task_work_fingerprint(self.receipt_store))
+        interrupted = "failed"
         try:
             while True:
                 remaining = self.config.main_timeout - (time.monotonic() - self._started)
@@ -1643,11 +1650,12 @@ class _DeepRun:
                     break
                 if self._review_decision.action != "continue":
                     break
+                self._archive_main_progress()
                 emit_task_review(self.reporter, self._review_decision)
                 prompt = self._review_decision.continuation_prompt()
-                self._limited_text = ""
-                self._main_text.clear()
-                self._final_text = ""
+        except asyncio.CancelledError:
+            interrupted = "cancelled"
+            raise
         except asyncio.TimeoutError as exc:
             raise ConnectorError(
                 f"Model API task exceeded configured runtime limit "
@@ -1656,6 +1664,13 @@ class _DeepRun:
         finally:
             heartbeat.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)
+            self._close_reasoning(None, interrupted)
+            for call_id, name in self._open_main_tools.items():
+                self.reporter.main_tool_result(
+                    name, call_id=call_id, failed=True, cancelled=interrupted == "cancelled",
+                    detail="The run ended before this tool reported.",
+                )
+            self._open_main_tools.clear()
             self._settle_children("cancelled", "run ended before the sub-agent reported")
 
     async def _heartbeat(self) -> None:
@@ -1682,6 +1697,44 @@ class _DeepRun:
                 "configurable": {"thread_id": self.request.task_id or "replaylab"}}
 
     # -------------------------------------------------------------- events
+    def _archive_main_progress(self) -> None:
+        """Move provisional output into the timeline before a tool or self-review."""
+        text = self._final_text or "".join(self._main_text)
+        if self._limited_text:
+            text = merge_answer_text(self._limited_text, text)
+        if text.strip():
+            self.reporter.main_commentary(text)
+        if self._main_text or self._limited_text:
+            self.reporter.discard_main_message()
+        self._main_text.clear()
+        self._limited_text = self._final_text = ""
+        self._main_output_limited = False
+
+    def _reasoning_delta(self, child: _Child | None, channel: str, text: str) -> None:
+        agent = child.child_id if child else "main"
+        current = self._open_reasoning.get(agent)
+        if current and current[1] != channel:
+            self._close_reasoning(child)
+            current = None
+        if not current:
+            self._reasoning_seq += 1
+            self._open_reasoning[agent] = (f"{agent}:r-{self._reasoning_seq}", channel)
+        self._emit_reasoning(child, "updated" if current else "started", text)
+
+    def _close_reasoning(self, child: _Child | None, lifecycle: str = "completed") -> None:
+        agent = child.child_id if child else "main"
+        if agent in self._open_reasoning:
+            self._emit_reasoning(child, lifecycle, "")
+            del self._open_reasoning[agent]
+
+    def _emit_reasoning(self, child: _Child | None, lifecycle: str, text: str) -> None:
+        item, channel = self._open_reasoning[child.child_id if child else "main"]
+        payload = {"text": text, "channel": channel, "itemId": item, "lifecycle": lifecycle}
+        if child:
+            self.reporter.child_reasoning(child.child_id, payload)
+        else:
+            self.reporter.main_reasoning(payload)
+
     def _child_for(self, event: Mapping[str, Any]) -> _Child | None:
         for run_id in reversed(list(event.get("parent_ids") or [])):
             child = self._active.get(str(run_id))
@@ -1694,15 +1747,18 @@ class _DeepRun:
         name = str(event.get("name") or "")
         run_id = str(event.get("run_id") or "")
         data = event.get("data") or {}
-        if kind in {"on_chat_model_stream", "on_chat_model_end"} and _internal_model_event(event):
+        if kind.startswith("on_chat_model_") and _internal_model_event(event):
             # astream_events also contains the middleware's compaction calls.
             # They are provider activity, but never public progress or an answer.
-            self._provider_output_seen = True
+            if kind in {"on_chat_model_stream", "on_chat_model_end"}:
+                self._provider_output_seen = True
             return
         child = self._child_for(event)
 
-        if kind == "on_chat_model_start" and (event.get("metadata") or {}).get(PROVIDER_RETRY_ATTEMPT):
-            if child is None and not _internal_model_event(event):
+        if kind == "on_chat_model_start":
+            retry = (event.get("metadata") or {}).get(PROVIDER_RETRY_ATTEMPT)
+            self._close_reasoning(child, "failed" if retry else "completed")
+            if retry and child is None:
                 self._main_text.clear()
                 self._final_text = ""
                 self._main_output_limited = False
@@ -1711,16 +1767,13 @@ class _DeepRun:
             return
 
         if kind == "on_tool_start":
+            self._close_reasoning(child)
             if child is None:
-                self._open_main_tools.add(run_id)
-                # Text preceding this tool is progress. If the stream ends
-                # without a later answer, do not promote that progress to a
-                # completed result (including after a delegated task).
-                self._main_text.clear()
-                self._final_text = ""
-                self._main_output_limited = False
-                self._limited_text = ""
+                self._archive_main_progress()
             arguments = data.get("input") if isinstance(data.get("input"), Mapping) else {}
+            parameters = arguments.get("arguments") if name == INVOKE_TOOL else arguments
+            if not isinstance(parameters, Mapping):
+                parameters = {}
             nested_name = (
                 str(arguments.get("name") or "").strip()
                 if name == INVOKE_TOOL else name
@@ -1742,21 +1795,18 @@ class _DeepRun:
                     child.tools_used.append(tracked_name)
                 child.open_tools[run_id] = tracked_name
                 self.reporter.child_tool_call(
-                    child.child_id, tracked_name, call_id=run_id,
-                    arguments=(
-                        dict(arguments.get("arguments") or {})
-                        if name == INVOKE_TOOL else dict(arguments)
-                    ),
+                    child.child_id, tracked_name, call_id=run_id, arguments=parameters,
                 )
             else:
                 self._main_tool_calls += 1
+                self._open_main_tools[run_id] = tracked_name
+                self.reporter.main_tool_call(tracked_name, call_id=run_id, arguments=parameters)
             return
         if kind in {"on_tool_end", "on_tool_error"}:
-            if child is None:
-                self._open_main_tools.discard(run_id)
             output = data.get("output") if kind == "on_tool_end" else data.get("error")
             text = _message_text(output)
-            failed = kind == "on_tool_error" or text.startswith(_TOOL_ERROR_PREFIX)
+            failed = (kind == "on_tool_error" or text.startswith(_TOOL_ERROR_PREFIX)
+                      or getattr(output, "status", None) == "error")
             if name == TASK_REVIEW_TOOL and failed:
                 # Framework schema validation can fail before our coroutine runs.
                 self._invalidate_task_review(text or "Task self-review tool failed validation")
@@ -1773,25 +1823,31 @@ class _DeepRun:
                 displayed_name = child.open_tools.pop(run_id, name)
                 self.reporter.child_tool_result(
                     child.child_id, displayed_name, call_id=run_id,
-                    failed=failed, detail=text[:300] if failed else ""
+                    failed=failed, detail=text if failed else ""
+                )
+            elif run_id in self._open_main_tools:
+                self.reporter.main_tool_result(
+                    self._open_main_tools.pop(run_id), call_id=run_id,
+                    failed=failed, detail=text if failed else "",
                 )
             return
         if kind == "on_chat_model_stream":
             self._provider_output_seen = True
-            text, thinking = _chunk_parts(data.get("chunk"))
+            text, thinking, channel = _chunk_parts(data.get("chunk"))
+            if thinking and self._show_reasoning:
+                self._reasoning_delta(child, channel, thinking)
+            if not text:
+                return
+            self._close_reasoning(child)
             if child is not None:
-                if text:
-                    child.text.append(text)
-                    self.reporter.child_message(child.child_id, text, skill=child.subagent)
-                if thinking:
-                    self.reporter.child_reasoning(child.child_id, {"text": thinking})
+                child.text.append(text)
+                self.reporter.child_message(child.child_id, text, skill=child.subagent)
             else:
-                if text:
-                    self._main_text.append(text)
-                    self.reporter.main_message(text)
-                if thinking:
-                    self.reporter.main_reasoning({"text": thinking})
+                self._main_text.append(text)
+                self.reporter.main_message(text)
             return
+        if kind in {"on_chat_model_end", "on_chat_model_error"}:
+            self._close_reasoning(child, "failed" if kind == "on_chat_model_error" else "completed")
         if kind == "on_chat_model_end" and child is None:
             self._provider_output_seen = True
             message = data.get("output")
@@ -1812,7 +1868,12 @@ class _DeepRun:
                         self.request.profile.options.get("max_output_tokens", "provider-default"),
                         usage.get("output_tokens", "unknown"), output_details.get("reasoning", "unknown"),
                     )
-                if not self._unfinished_model_tools:
+                if self._unfinished_model_tools and not reason:
+                    # Some providers only supply the text alongside completed tool calls.
+                    if not self._main_text:
+                        self._final_text = _message_text(message)
+                    self._archive_main_progress()
+                elif not self._unfinished_model_tools:
                     text = _message_text(message)
                     if text.strip():
                         self._final_text = text
@@ -1831,6 +1892,7 @@ class _DeepRun:
 
     def _finish_child(self, run_id: str, report: str, failed: bool) -> None:
         child = self._active.pop(run_id)
+        self._close_reasoning(child, "failed" if failed else "completed")
         # Same reason as _settle_children: a tool whose end event never arrived would
         # otherwise leave the panel's activity row running forever.
         for call_id, tool_name in list(child.open_tools.items()):
@@ -1869,6 +1931,7 @@ class _DeepRun:
     def _settle_children(self, status: str, error: str) -> None:
         for run_id in list(self._active):
             child = self._active.pop(run_id)
+            self._close_reasoning(child, status)
             skill = child.subagent if child.subagent in self.catalog.skills else ""
             # A tool that started and never ended leaves its activity row spinning for
             # the life of the transcript, because the panel closes a row only on the
@@ -1953,60 +2016,60 @@ def _message_text(message: Any) -> str:
     return str(content)
 
 
-def _chunk_parts(chunk: Any) -> tuple[str, str]:
-    """(answer text, thinking text) of one streamed model chunk."""
+def _reasoning_text(value: Any) -> str:
+    """Read text only, never stringify a reasoning object, signature or encrypted payload."""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, Mapping):
+        value = [value]
+    if isinstance(value, list):
+        return "".join(
+            item["text"] for item in value
+            if isinstance(item, Mapping) and isinstance(item.get("text"), str)
+        )
+    return ""
 
-    if chunk is None:
-        return "", ""
-    text = ""
-    thinking = ""
-    content = getattr(chunk, "content", "")
-    if isinstance(content, str):
-        text = content
-    elif isinstance(content, list):
-        for block in content:
-            if isinstance(block, str):
-                text += block
-            elif isinstance(block, Mapping):
-                kind = block.get("type")
-                if kind in {"text", None} and isinstance(block.get("text"), str):
-                    text += block["text"]
-                elif kind in {"thinking", "reasoning"}:
-                    thinking += str(block.get("thinking") or block.get("reasoning") or block.get("text") or "")
-    # Provider- and SDK-version-specific carriers for the chain of thought. Collected from a
-    # single place so a new provider only needs one entry here.
-    extra = getattr(chunk, "additional_kwargs", None) or {}
-    if isinstance(extra, Mapping):
-        # Gemini / Vertex style: a list of parts with thought flags.
-        for part in extra.get("parts") or []:
-            if isinstance(part, Mapping) and part.get("thought"):
-                value = part.get("text")
-                if isinstance(value, str):
-                    thinking += value
-        # DeepSeek and several OpenAI-compatible providers stream the chain of thought in a
-        # field named `reasoning_content`; Anthropic-style providers use `thinking`; OpenAI
-        # reasoning models put a `reasoning.summary` object here. Accept all three.
-        direct = extra.get("reasoning_content")
-        if isinstance(direct, str) and direct:
-            thinking += direct
-        reasoning = extra.get("reasoning")
-        if isinstance(reasoning, Mapping):
-            for item in reasoning.get("summary") or []:
-                if isinstance(item, Mapping) and isinstance(item.get("text"), str):
-                    thinking += item["text"]
-        elif isinstance(reasoning, str):
-            thinking += reasoning
-        # Some langchain builds surface provider-specific blocks without a type tag.
-        for key in ("thinking", "reasoning_text"):
-            value = extra.get(key)
-            if isinstance(value, str) and value:
-                thinking += value
-    # Newer langchain-openai exposes the field as a top-level attribute instead.
-    if not thinking:
-        attr = getattr(chunk, "reasoning_content", None)
-        if isinstance(attr, str) and attr:
-            thinking += attr
-    return text, thinking
+
+def _chunk_parts(chunk: Any) -> tuple[str, str, str]:
+    """Answer, provider reasoning and its display channel for one streamed chunk."""
+    content = getattr(chunk, "content", None)
+    text = _message_text(chunk) if isinstance(content, (str, list)) else ""
+    blocks = []
+    if isinstance(content, list):
+        blocks = [
+            block for block in content if isinstance(block, Mapping)
+            and block.get("type") in {"thinking", "reasoning", "reasoning_content"}
+        ]
+    extra = getattr(chunk, "additional_kwargs", None)
+    extra = extra if isinstance(extra, Mapping) else {}
+    keys = ("reasoning_content", "thinking", "reasoning", "reasoning_text")
+    # SDKs can mirror the same delta across content, additional_kwargs and
+    # attributes. Prefer the structured blocks and use the others as fallbacks.
+    for group in (blocks, [{key: extra[key] for key in keys if key in extra}]):
+        summaries = []
+        raw = []
+        for block in group:
+            nested = block.get("reasoning")
+            source = nested if isinstance(nested, Mapping) else block
+            summary = _reasoning_text(block.get("summary")) or _reasoning_text(source.get("summary"))
+            if summary:
+                summaries.append(summary)
+                continue
+            for key in (*keys, "text", "content"):
+                value = _reasoning_text(source.get(key))
+                if value:
+                    raw.append(value)
+                    break
+        if summaries:
+            return text, "".join(summaries), "summary"
+        if raw:
+            return text, "".join(raw), "raw"
+    if isinstance(extra.get("parts"), list):
+        thoughts = _reasoning_text([part for part in extra["parts"]
+                                    if isinstance(part, Mapping) and part.get("thought")])
+        if thoughts:
+            return text, thoughts, "raw"
+    return text, _reasoning_text(getattr(chunk, "reasoning_content", None)), "raw"
 
 
 __all__ = ["ENGINE_ID", "DeepAgentsEngine", "BreadMCPTools", "import_deepagents"]

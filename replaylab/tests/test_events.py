@@ -79,6 +79,105 @@ def test_task_events_resume_sequence_and_redact_sensitive_data(tmp_path) -> None
     assert payload["data"] == {"api_key": "[REDACTED]", "safe": 1}
 
 
+@pytest.mark.parametrize("lifecycle", ["completed", "failed", "cancelled"])
+def test_empty_reasoning_terminal_closes_main_and_child_streams(tmp_path, lifecycle) -> None:
+    writer = TaskEventWriter(tmp_path, "reasoning")
+    reporter = ProgressReporter(writer, profile_id="local", backend="openai")
+    for agent in ("main", "child-1"):
+        item = {"itemId": f"{agent}:r-1", "channel": "summary"}
+        for text, state in [("summary", "started"), ("", "updated"), ("", lifecycle)]:
+            event = {**item, "text": text, "lifecycle": state}
+            if agent == "main":
+                reporter.main_reasoning(event)
+            else:
+                reporter.child_reasoning(agent, event)
+
+    events = _payloads(writer)
+    assert [e["text"] for e in events] == ["summary", "", "summary", ""]
+    assert all(e["kind"] == "reasoning-delta" for e in events)
+    for start, end in (events[:2], events[2:]):
+        assert end["data"] == {**start["data"], "lifecycle": lifecycle}
+    assert events[1]["data"]["agentId"] == "main"
+    assert events[3]["data"]["planTaskId"] == "child-1"
+
+
+def test_reasoning_snapshot_resets_once_and_finishes_only_on_last_chunk(tmp_path) -> None:
+    writer = TaskEventWriter(tmp_path, "snapshot")
+    reporter = ProgressReporter(writer, profile_id="local", backend="openai")
+    text = "字" * 9000
+    reporter.main_reasoning({"text": text, "reset": True, "lifecycle": "completed"})
+    start, end = _payloads(writer)
+    assert start["text"] + end["text"] == text
+    assert start["data"]["reset"] and start["data"]["lifecycle"] == "updated"
+    assert not end["data"]["reset"] and end["data"]["lifecycle"] == "completed"
+
+
+def test_main_commentary_keeps_chunks_together_and_resets_only_the_draft(tmp_path) -> None:
+    writer = TaskEventWriter(tmp_path, "commentary")
+    reporter = ProgressReporter(writer, profile_id="local", backend="openai")
+    text = "先看事件。" * 2000
+    reporter.main_message(text)
+    reporter.main_commentary(text, item_id="main:msg:1")
+    reporter.discard_main_message()
+    reporter.main_commentary("下一轮")
+
+    events = _payloads(writer)
+    first, last, reset, other = events[-4:]
+    assert first["text"] + last["text"] == text
+    for event in (first, last, other):
+        assert event["kind"] == "agent-message-delta"
+        data = event["data"]
+        assert data["agentId"] == data["agentRole"] == "main"
+        assert data["phase"] == "commentary"
+        assert data["stream"] == "provider-observation"
+    assert first["data"]["itemId"] == last["data"]["itemId"] == "main:msg:1"
+    assert first["data"]["activityLifecycle"] != "completed"
+    assert last["data"]["activityLifecycle"] == "completed"
+    assert other["data"]["itemId"] and other["data"]["itemId"] != "main:msg:1"
+    assert reset["kind"] == "message-delta" and reset["data"]["reset"]
+
+
+def test_tool_progress_pairs_parallel_calls_without_persisting_arguments(tmp_path, monkeypatch) -> None:
+    writer = TaskEventWriter(tmp_path, "tools")
+    reporter = ProgressReporter(writer, profile_id="local", backend="openai")
+    now = 1.0
+    monkeypatch.setattr(time, "monotonic", lambda: now)
+    arguments = {"eid": 12, "path": "private-capture", "api_key": "secret-value"}
+    reporter.main_tool_call("inspect", call_id="a", arguments=arguments)
+    now += 0.125
+    reporter.child_tool_call("child-1", "inspect", call_id="a", arguments=arguments)
+    now += 0.25
+    reporter.child_tool_result("child-1", "inspect", call_id="a", failed=False, detail="private-result")
+    now += 0.125
+    reporter.main_tool_result(
+        "inspect", call_id="a", failed=True,
+        detail="invalid input: api_key=secret-value; Authorization: Bearer hidden-token",
+    )
+    start, child, child_end, end = _payloads(writer)
+    assert start["kind"] == child["kind"] == "tool-started"
+    assert end["kind"] == child_end["kind"] == "tool-completed"
+    assert start["data"]["activityId"] == end["data"]["activityId"] == "main:a"
+    assert child["data"]["activityId"] == child_end["data"]["activityId"] == "child-1:a"
+    assert start["data"]["argumentNames"] == ["api_key", "eid", "path"]
+    assert end["data"]["status"] == "failed" and end["data"]["elapsedMs"] == 500
+    assert end["data"]["publicDetail"].startswith("invalid input")
+    assert child_end["data"]["status"] == "completed" and child_end["data"]["elapsedMs"] == 250
+    raw = writer.path.read_text(encoding="utf-8")
+    for secret in ("private-capture", "private-result", "secret-value", "hidden-token"):
+        assert secret not in raw
+
+
+def test_cancelled_tool_is_not_marked_successful(tmp_path) -> None:
+    writer = TaskEventWriter(tmp_path, "tool-cancel")
+    reporter = ProgressReporter(writer, profile_id="local", backend="openai")
+    reporter.main_tool_call("inspect", call_id="b", arguments=None)
+    reporter.main_tool_result("inspect", call_id="b", failed=False, cancelled=True)
+    start, end = _payloads(writer)
+    assert start["data"]["activityId"] == end["data"]["activityId"]
+    assert end["data"]["status"] == "failed"
+    assert end["data"]["lifecycle"] == "cancelled"
+
+
 def test_terminal_delivery_is_fsynced_and_idempotent_across_writers(
     tmp_path, monkeypatch
 ) -> None:

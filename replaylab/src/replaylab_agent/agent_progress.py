@@ -10,8 +10,9 @@ import hashlib
 import time
 from typing import Any, Mapping, Sequence
 
-from .events import TaskEventWriter
+from .agent_diagnostics import redact
 from .agent_protocol import ClarificationRequest
+from .events import TaskEventWriter
 from .run_lifetime import current_run_lifetime
 
 _CHUNK = 8 * 1024
@@ -39,7 +40,9 @@ class ProgressReporter:
         self.strategy = strategy
         self._child_seq = 0
         self._main_text_chars = 0
+        self._main_commentary_seq = 0
         self._child_item_seq: dict[str, int] = {}
+        self._tool_starts: dict[str, float] = {}
 
     # ------------------------------------------------------------- lifecycle
     def queued(self, *, prompt_chars: int, preset: str, profile_title: str, model: str,
@@ -163,18 +166,63 @@ class ProgressReporter:
         self.writer.emit("message-delta", profile=self.profile_id, text="",
                          data={"stream": "provider", "reset": True})
 
+    def main_commentary(self, text: str, *, item_id: str = "") -> None:
+        """Keep a pre-tool draft as a single completed progress item."""
+        from .connectors.codex_app_server import _redact_timeline_text
+
+        if not text:
+            return
+        self._main_commentary_seq += 1
+        item_id = item_id or f"main:msg:{self._main_commentary_seq}"
+        text = _redact_timeline_text(text, limit=_MAX_TEXT)
+        for offset in range(0, len(text), _CHUNK):
+            lifecycle = "completed" if offset + _CHUNK >= len(text) else "updated"
+            self.writer.emit_delta(
+                "agent-message-delta",
+                backend=self.backend,
+                profile=self.profile_id,
+                text=text[offset : offset + _CHUNK],
+                data={
+                    "source": self.backend, "channel": "message",
+                    "stream": "provider-observation", "agentId": "main", "agentRole": "main",
+                    "phase": "commentary", "itemId": item_id, "reset": False,
+                    "lifecycle": lifecycle, "activityLifecycle": lifecycle,
+                },
+            )
+
     def main_reasoning(self, payload: Mapping[str, Any]) -> None:
         data = dict(payload)
         data.setdefault("agentId", "main")
         data.setdefault("agentRole", "main")
-        text = str(data.pop("text", "") or "")
-        for offset in range(0, min(len(text), _MAX_TEXT), _CHUNK):
+        self._reasoning(data)
+
+    def _reasoning(self, data: dict[str, Any]) -> None:
+        text = str(data.pop("text", "") or "")[:_MAX_TEXT]
+        lifecycle = data.get("lifecycle")
+        terminal = lifecycle in {"completed", "failed", "cancelled", "canceled", "truncated"}
+        # A provider can close the stream without sending another token.
+        if not text and not terminal:
+            return
+        for offset in range(0, max(1, len(text)), _CHUNK):
+            chunk = dict(data)
+            if offset and chunk.get("reset"):
+                chunk["reset"] = False
+            if (terminal and offset + _CHUNK < len(text)) or (offset and lifecycle == "started"):
+                chunk["lifecycle"] = "updated"
             self.writer.emit_delta(
                 "reasoning-delta",
                 profile=self.profile_id,
                 text=text[offset : offset + _CHUNK],
-                data=data,
+                data=chunk,
             )
+
+    def main_tool_call(self, name: str, *, call_id: str, arguments: Mapping[str, Any] | None) -> None:
+        self._tool_call("main", name, call_id, arguments)
+
+    def main_tool_result(
+        self, name: str, *, call_id: str, failed: bool, detail: str = "", cancelled: bool = False
+    ) -> None:
+        self._tool_result("main", name, call_id, failed, detail, cancelled)
 
     # --------------------------------------------------------------- children
     def new_child_id(self) -> str:
@@ -225,41 +273,56 @@ class ProgressReporter:
         data["agentId"] = child_id
         data["agentRole"] = "child"
         data["planTaskId"] = child_id
-        text = str(data.pop("text", "") or "")
-        for offset in range(0, min(len(text), _MAX_TEXT), _CHUNK):
-            self.writer.emit_delta(
-                "reasoning-delta",
-                profile=self.profile_id,
-                text=text[offset : offset + _CHUNK],
-                data=data,
-            )
+        self._reasoning(data)
 
     def child_tool_call(self, child_id: str, name: str, *, call_id: str, arguments: Mapping[str, Any] | None) -> None:
-        """Record a Host-executed ReplayLab tool start."""
-
-        self.writer.emit(
-            "tool-started",
-            profile=self.profile_id,
-            tool=name,
-            summary=name,
-            data={
-                "activityId": f"{child_id}:{call_id}",
-                "planTaskId": child_id,
-                "argumentNames": sorted(str(k) for k in (arguments or {}).keys())[:16],
-            },
-        )
+        self._tool_call(child_id, name, call_id, arguments)
 
     def child_tool_result(self, child_id: str, name: str, *, call_id: str, failed: bool, detail: str = "") -> None:
+        self._tool_result(child_id, name, call_id, failed, detail)
+
+    @staticmethod
+    def _tool_identity(agent_id: str, call_id: str) -> dict[str, Any]:
+        return {
+            "activityId": f"{agent_id}:{call_id}",
+            "agentId": agent_id,
+            "agentRole": "main" if agent_id == "main" else "child",
+            **({"planTaskId": agent_id} if agent_id != "main" else {}),
+        }
+
+    def _tool_call(
+        self, agent_id: str, name: str, call_id: str, arguments: Mapping[str, Any] | None
+    ) -> None:
+        from .connectors.codex_app_server import _argument_names
+
+        data = self._tool_identity(agent_id, call_id)
+        self._tool_starts[data["activityId"]] = time.monotonic()
+        # Only bounded, redacted parameter names belong in the public trace.
+        data.update(argumentNames=list(_argument_names(arguments)), lifecycle="started", status="running")
+        self.writer.emit("tool-started", profile=self.profile_id, tool=name, summary=name, data=data)
+
+    def _tool_result(
+        self, agent_id: str, name: str, call_id: str, failed: bool, detail: str, cancelled: bool = False
+    ) -> None:
+        from .connectors.codex_app_server import _redact_timeline_text
+
+        data = self._tool_identity(agent_id, call_id)
+        now = time.monotonic()
+        started = self._tool_starts.pop(data["activityId"], None)
+        if started is not None:
+            data["elapsedMs"] = max(0, round((now - started) * 1000))
+        # The tool row distinguishes failure from success. Retain the exact
+        # cancellation lifecycle in the trace without marking a cancelled call successful.
+        data["status"] = "failed" if failed or cancelled else "completed"
+        data["lifecycle"] = "cancelled" if cancelled else data["status"]
+        if detail and (failed or cancelled):
+            data["publicDetail"] = _redact_timeline_text(redact(detail), limit=400)
         self.writer.emit(
             "tool-completed",
             profile=self.profile_id,
             tool=name,
-            summary=_bounded(detail or name),
-            data={
-                "activityId": f"{child_id}:{call_id}",
-                "planTaskId": child_id,
-                "status": "failed" if failed else "completed",
-            },
+            summary=data.get("publicDetail") or name,
+            data=data,
         )
 
     def child_completed(self, child_id: str, *, skill: str, agent_id: str, summary: str, tool_calls: int) -> None:

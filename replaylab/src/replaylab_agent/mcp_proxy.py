@@ -497,9 +497,11 @@ class _FrameFlowCalls:
 
     tools = frozenset({"validate_frame_render_flow", "publish_frame_render_flow"})
 
-    def __init__(self, host_env: dict[str, str]):
+    def __init__(self, host_env: dict[str, str], *, emit_progress: bool = True):
         self.failures: OrderedDict[str, tuple[str, int, str]] = OrderedDict()
         self.writer = None
+        if not emit_progress:
+            return
         task_id = host_env.get(TASK_ID_ENV) or os.environ.get(TASK_ID_ENV)
         event_root = host_env.get(TASK_EVENT_ROOT_ENV) or os.environ.get(TASK_EVENT_ROOT_ENV)
         if task_id and event_root:
@@ -575,6 +577,7 @@ async def serve_filtered_proxy(
     gateway: SkillGateway | None = None,
     external_servers: Sequence[dict[str, Any]] = (),
     task_input: str | None = None,
+    emit_tool_progress: bool = True,
 ) -> None:
     try:
         from mcp import ClientSession
@@ -752,7 +755,7 @@ async def serve_filtered_proxy(
                 scope=scope,
             )
 
-            frame_flow_calls = _FrameFlowCalls(host_env)
+            frame_flow_calls = _FrameFlowCalls(host_env, emit_progress=emit_tool_progress)
 
             @server.list_tools()
             async def list_tools() -> list[Any]:
@@ -924,6 +927,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 gateway=gateway,
                 external_servers=_configured_mcp_servers(args),
                 task_input=task_input,
+                # The private API route reports each call from deepagents with
+                # its owning Agent and run ID. Keep the proxy's retry budget.
+                emit_tool_progress=not args.full_host_catalog,
             )
         )
         return 0

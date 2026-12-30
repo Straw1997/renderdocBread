@@ -144,10 +144,7 @@ def build_chat_model(
     effort = reasoning_effort or profile.options.get("reasoning_effort")
     stream_thinking = profile.options.get("stream_thinking")
     budget = 0 if stream_thinking is False else _thinking_budget(profile)
-    # Whether the user asked for reasoning at all, as opposed to the default budget
-    # merely existing. Reasoning parameters are rejected outright by models that do
-    # not support them, so on surfaces where the common models do not (Responses
-    # with gpt-4.1 / gpt-4o) they have to be opt-in rather than default-on.
+    # Distinguish an explicit request from the default nonzero thinking budget.
     thinking_requested = (
         stream_thinking is True
         or "thinking_budget_tokens" in profile.options
@@ -169,15 +166,19 @@ def build_chat_model(
             kwargs["max_tokens"] = _max_output_tokens(profile)
         if surface == "responses":
             kwargs["use_responses_api"] = True
-            # Only when asked: `reasoning` is accepted by reasoning models alone, and
-            # sending it by default made every turn fail on gpt-4.1 / gpt-4o with
-            # "Unsupported parameter: 'reasoning'" -- the most common models on the
-            # OpenAI preset. `stream_thinking=true` or a budget turns it on.
+            # Gateways may namespace model names and only stream summaries when
+            # requested. Leave unknown deployments and gpt-4o/4.1 opt-in.
+            name = model_name.rsplit("/", 1)[-1].lower()
+            request_summary = (
+                thinking_requested or bool(reasoning_effort)
+                or name.startswith(("gpt-5", "gpt-6", "deepseek-"))
+                or name.partition("-")[0] in {"o1", "o3", "o4"}
+            )
             # The effort rides in the same `reasoning` object: on the Responses
             # surface a separate `reasoning_effort` next to `reasoning` is forwarded
             # as an unknown argument by some langchain-openai versions.
             reasoning: dict[str, str] = {}
-            if budget > 0 and thinking_requested and effort != "none":
+            if budget > 0 and request_summary and effort != "none":
                 reasoning["summary"] = "detailed"
             if effort is not None:
                 reasoning["effort"] = str(effort)
