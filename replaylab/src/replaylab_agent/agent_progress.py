@@ -40,6 +40,7 @@ class ProgressReporter:
         self.strategy = strategy
         self._child_seq = 0
         self._main_text_chars = 0
+        self._main_stream_seq = 1
         self._main_commentary_seq = 0
         self._child_item_seq: dict[str, int] = {}
         self._tool_starts: dict[str, float] = {}
@@ -144,6 +145,14 @@ class ProgressReporter:
             progress=(1, 1),
         )
 
+    def _main_stream(self, *, reset: bool, final: bool = False) -> dict[str, Any]:
+        # The chat uses stream/reset, while the monitor replays a snapshot for
+        # each streamId in first-seen order. Replace the last draft in place.
+        data = {"stream": "final" if final else "provider", "reset": reset}
+        if not final or self._main_text_chars:
+            data["streamId"] = f"main:answer:{self._main_stream_seq}"
+        return data
+
     def main_message(self, text: str) -> None:
         """Stream the main Agent's own text into the live answer area."""
 
@@ -158,13 +167,14 @@ class ProgressReporter:
                 "message-delta",
                 profile=self.profile_id,
                 text=text[offset : offset + _CHUNK],
-                data={"stream": "provider", "reset": False},
+                data=self._main_stream(reset=False),
             )
 
     def discard_main_message(self) -> None:
-        self._main_text_chars = 0
         self.writer.emit("message-delta", profile=self.profile_id, text="",
-                         data={"stream": "provider", "reset": True})
+                         data=self._main_stream(reset=True))
+        self._main_text_chars = 0
+        self._main_stream_seq += 1
 
     def main_commentary(self, text: str, *, item_id: str = "") -> None:
         """Keep a pre-tool draft as a single completed progress item."""
@@ -366,7 +376,7 @@ class ProgressReporter:
                 "message-delta",
                 profile=self.profile_id,
                 text=chunk,
-                data={"stream": "final", "reset": first},
+                data=self._main_stream(reset=first, final=True),
             )
             first = False
             offset += _CHUNK

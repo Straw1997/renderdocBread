@@ -723,6 +723,16 @@ class DeepEngineTests(unittest.IsolatedAsyncioTestCase):
         provider = [e for e in events if e["kind"] == "message-delta" and e["data"]["stream"] == "provider"]
         self.assertEqual([(e["text"], e["data"]["reset"]) for e in provider], [
             ("Checking.", False), ("", True), ("Done", False)])
+        # Qt rebuilds the monitor in first-seen stream order on each reset.
+        # The final event must replace its draft, after the earlier commentary.
+        snapshots = {}
+        for event in events:
+            if event["kind"] not in {"message-delta", "agent-message-delta"}:
+                continue
+            data = event["data"]
+            stream = data.get("streamId") or data.get("itemId") or data["stream"]
+            snapshots[stream] = ("" if data["reset"] else snapshots.get(stream, "")) + event["text"]
+        self.assertEqual([s for s in snapshots.values() if s], ["Checking.", "Done"])
         tools = [e for e in events if e["kind"].startswith("tool-")]
         self.assertEqual([e["data"]["activityId"] for e in tools], ["main:one", "main:two", "main:two", "main:one"])
         self.assertEqual([e["data"]["status"] for e in tools[2:]], ["failed", "completed"])
